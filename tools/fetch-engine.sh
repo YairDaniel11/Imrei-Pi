@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Downloads the prayer engine and texts from Y-PLONI/siduron_plugin (pinned
+# commit) into app/build/engine/siddur, which Gradle merges into the APK assets.
+# The texts are not stored in this repository; see README for licensing notes.
+set -euo pipefail
+COMMIT="${SIDURON_COMMIT:-d2ddf318dc21d5ebb2b42c411dabcdbc753141ba}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="$ROOT/app/build/engine/siddur"
+STAMP="$ROOT/app/build/engine/.commit"
+if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$COMMIT" ] && [ -f "$OUT/js/services.js" ]; then
+  exit 0
+fi
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+git -c init.defaultBranch=main init -q "$TMP/src"
+git -C "$TMP/src" fetch -q --depth 1 https://github.com/Y-PLONI/siduron_plugin "$COMMIT"
+git -C "$TMP/src" -c advice.detachedHead=false checkout -q FETCH_HEAD
+rm -rf "$OUT"
+mkdir -p "$OUT/js" "$OUT/vendor" "$OUT/data"
+cp "$TMP/src/vendor/hebcal.js" "$OUT/vendor/"
+for f in data-loader calendar assembler render services extras; do
+  cp "$TMP/src/js/$f.js" "$OUT/js/"
+done
+cp "$TMP/src/data/catalog.js" "$OUT/data/"
+cp -r "$TMP/src/data/chunks" "$OUT/data/"
+echo "$COMMIT" > "$STAMP"
+echo "engine $COMMIT -> $OUT"

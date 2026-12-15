@@ -1,0 +1,57 @@
+// Smoke test for the WebView reader: loads reader.html in jsdom with the engine
+// and renders every prayer in every nusach on a set of dates.
+// Usage: NODE_PATH=<dir with jsdom> node tools/test-reader.js
+const fs = require('fs'), path = require('path'), os = require('os');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const root = path.resolve(__dirname, '..');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'siduri-'));
+fs.cpSync(path.join(root, 'app/build/engine/siddur'), dir, { recursive: true });
+fs.cpSync(path.join(root, 'app/src/main/assets/siddur'), dir, { recursive: true });
+
+function load() {
+  return new Promise((resolve, reject) => {
+    const vc = new VirtualConsole();
+    vc.on('jsdomError', e => console.error('jsdom:', e.message));
+    const dom = new JSDOM(fs.readFileSync(path.join(dir, 'reader.html'), 'utf8'), {
+      url: 'file://' + dir + '/reader.html', runScripts: 'dangerously', resources: 'usable',
+      pretendToBeVisual: true, virtualConsole: vc,
+    });
+    dom.window.addEventListener('load', () => resolve(dom.window));
+    setTimeout(() => reject(new Error('load timeout')), 30000);
+  });
+}
+
+(async () => {
+  const w = await load();
+  const R = w.SiduriReader;
+  let fails = 0, n = 0;
+  const dates = ['2026-12-16', '2026-12-19', '2027-01-08', '2027-03-23', '2027-04-22', '2027-04-27',
+    '2027-06-11', '2027-09-02', '2027-10-16', '2027-12-29'];
+  const nus = ['edot_mizrach', 'sfard', 'ashkenaz'];
+  const services = ['shacharit', 'mincha', 'maariv', 'omer'];
+  for (const d of dates) for (const nu of nus) for (const s of services) for (const minyan of [true, false]) {
+    n++;
+    try {
+      const r = await R._build({ service: s, nusach: nu, date: d, withMinyan: minyan, isInIsrael: true });
+      if (!r.html || r.html.length < (s === 'omer' ? 200 : 2000)) throw new Error('short html ' + (r.html || '').length);
+      if (s === 'shacharit' && d === '2026-12-16' && nu === 'ashkenaz' && minyan)
+        console.log('sample', r.title, r.html.length, 'nav', r.nav.length, JSON.stringify(r.nav.slice(0, 3)));
+    } catch (e) { fails++; console.log('FAIL', d, nu, s, minyan, e.message); }
+  }
+  for (const it of w.SiduronExtras.list()) for (const nu of nus) {
+    n++;
+    try {
+      const r = await R._build({ extra: it.id, nusach: nu, date: '2026-12-16' });
+      if (!r.html || r.html.length < 200) throw new Error('short html');
+    } catch (e) { fails++; console.log('FAIL extra', it.id, nu, e.message); }
+  }
+  // display transforms
+  R._state.display.nikud = false;
+  const t = R._transform('בָּרוּךְ אַתָּה יְהֹוָה');
+  console.log('no-nikud:', t);
+  // a full open() round trip
+  await R.open({ service: 'mincha', nusach: 'sfard', date: '2026-12-16', display: { nikud: true } });
+  console.log('content length after open:', w.document.getElementById('content').innerHTML.length);
+  console.log(`${n - fails}/${n} passed`);
+  process.exit(fails ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -1,0 +1,177 @@
+package com.siduri.app.reminders
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.siduri.app.MainActivity
+import com.siduri.app.R
+import com.siduri.app.data.SettingsRepo
+import com.siduri.app.widget.Widgets
+import com.siduri.app.zmanim.Place
+import com.siduri.app.zmanim.ZmanKey
+import com.siduri.app.zmanim.ZmanimCalc
+import com.siduri.app.zmanim.todayAt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/**
+ * Keeps the system alarms in step with the settings: one alarm per enabled
+ * reminder (its next occurrence), plus one alarm at the next point where the
+ * current prayer changes, to refresh the widgets.
+ */
+object Scheduler {
+    const val CHANNEL = "reminders"
+    private const val ACTION_REMINDER = "com.siduri.app.REMINDER"
+    private const val ACTION_TICK = "com.siduri.app.TICK"
+    private const val PREFS = "alarms"
+
+    fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val nm = context.getSystemService(NotificationManager::class.java)
+            if (nm.getNotificationChannel(CHANNEL) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(CHANNEL, "תזכורות זמנים", NotificationManager.IMPORTANCE_HIGH).apply {
+                        description = "תזכורת לפני זמן הלכתי"
+                    },
+                )
+            }
+        }
+    }
+
+    fun rescheduleAll(context: Context) {
+        val app = context.applicationContext
+        val am = app.getSystemService(AlarmManager::class.java) ?: return
+        val settings = SettingsRepo(app).getBlocking()
+        val place = Place.from(settings)
+        val now = Date()
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+        // cancel what we scheduled last time
+        prefs.getStringSet("ids", emptySet())!!.forEach { id ->
+            am.cancel(reminderIntent(app, id, null, 0, 0L))
+        }
+        val scheduled = mutableSetOf<String>()
+        for (r in settings.reminders.filter { it.enabled }) {
+            val key = runCatching { ZmanKey.valueOf(r.zman) }.getOrNull() ?: continue
+            val today = todayAt(place, now)
+            val at = (0..7).asSequence()
+                .mapNotNull { d -> ZmanimCalc.time(today.plusDays(d.toLong()), place, key) }
+                .map { Date(it.time - r.minutesBefore * 60_000L) to it }
+                .firstOrNull { it.first.after(now) } ?: continue
+            set(am, at.first.time, reminderIntent(app, r.id, key, r.minutesBefore, at.second.time))
+            scheduled += r.id
+        }
+        prefs.edit().putStringSet("ids", scheduled).apply()
+
+        // next prayer-change boundary for the widgets
+        val today = todayAt(place, now)
+        val keys = setOf(ZmanKey.ALOS, ZmanKey.CHATZOS, ZmanKey.SUNSET)
+        val next = (ZmanimCalc.zmanim(today, place) + ZmanimCalc.zmanim(today.plusDays(1), place))
+            .filter { it.key in keys && it.time.after(now) }
+            .minByOrNull { it.time }?.time?.time
+        val midnight = today.plusDays(1).atStartOfDay(place.zone).toInstant().toEpochMilli() + 60_000
+        val tick = minOf(next ?: midnight, midnight) + 5_000
+        am.set(AlarmManager.RTC, tick, tickIntent(app))
+    }
+
+    private fun set(am: AlarmManager, at: Long, pi: PendingIntent) {
+        val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+        if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        else am.setWindow(AlarmManager.RTC_WAKEUP, at, 60_000, pi)
+    }
+
+    private fun reminderIntent(context: Context, id: String, key: ZmanKey?, minutes: Int, zmanTime: Long): PendingIntent {
+        val i = Intent(context, AlarmReceiver::class.java).setAction(ACTION_REMINDER)
+            .setData(android.net.Uri.parse("siduri://reminder/$id"))
+            .putExtra("id", id).putExtra("zman", key?.name).putExtra("min", minutes).putExtra("time", zmanTime)
+        return PendingIntent.getBroadcast(context, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun tickIntent(context: Context): PendingIntent =
+        PendingIntent.getBroadcast(
+            context, 1, Intent(context, AlarmReceiver::class.java).setAction(ACTION_TICK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    /** Which prayer a reminder's notification opens. */
+    fun prayerFor(key: ZmanKey): String? = when (key) {
+        ZmanKey.ALOS, ZmanKey.MISHEYAKIR, ZmanKey.SUNRISE, ZmanKey.SOF_SHMA_MGA, ZmanKey.SOF_SHMA_GRA,
+        ZmanKey.SOF_TFILA_MGA, ZmanKey.SOF_TFILA_GRA -> "svc:shacharit"
+        ZmanKey.CHATZOS, ZmanKey.MINCHA_GEDOLA, ZmanKey.MINCHA_KETANA, ZmanKey.PLAG, ZmanKey.SUNSET -> "svc:mincha"
+        ZmanKey.TZEIT, ZmanKey.TZEIT_RT, ZmanKey.CHATZOS_LAYLA -> "svc:maariv"
+        ZmanKey.CANDLES -> null
+    }
+
+    internal fun handle(context: Context, intent: Intent) {
+        if (intent.action == ACTION_REMINDER) notify(context, intent)
+        rescheduleAll(context)
+    }
+
+    private fun notify(context: Context, intent: Intent) {
+        val key = intent.getStringExtra("zman")?.let { runCatching { ZmanKey.valueOf(it) }.getOrNull() } ?: return
+        val min = intent.getIntExtra("min", 0)
+        val time = intent.getLongExtra("time", 0L)
+        val settings = SettingsRepo(context).getBlocking()
+        val tz = TimeZone.getTimeZone(Place.from(settings).tz)
+        val hhmm = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = tz }.format(Date(time))
+        val text = if (min > 0) "${key.label} בעוד $min דקות ($hhmm)" else "${key.label} עכשיו ($hhmm)"
+        ensureChannel(context)
+        val open = prayerFor(key)
+        val tap = PendingIntent.getActivity(
+            context, key.ordinal + 100,
+            if (open != null) MainActivity.intentFor(context, open)
+            else Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(key.label)
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(tap)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(key.ordinal + 1, n) }
+    }
+}
+
+private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+class AlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        receiverScope.launch {
+            try {
+                Scheduler.handle(context.applicationContext, intent)
+                Widgets.updateAll(context.applicationContext)
+            } finally { pending.finish() }
+        }
+    }
+}
+
+/** Boot, clock and time-zone changes, app update: alarms are lost or stale. */
+class SystemReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        receiverScope.launch {
+            try {
+                Scheduler.rescheduleAll(context.applicationContext)
+                Widgets.updateAll(context.applicationContext)
+            } finally { pending.finish() }
+        }
+    }
+}
