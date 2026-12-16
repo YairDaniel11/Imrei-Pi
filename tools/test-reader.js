@@ -55,6 +55,19 @@ function load() {
   // personal prayer
   const c = await R._build({ custom: { title: 'שלי', text: '# פתיחה\n> לאמר בעמידה\nשורה א\nשורה ב\n\n# סיום\nשורה ג' } });
   n++; if (c.nav.length !== 2 || !c.html.includes('s-instruction')) { fails++; console.log('FAIL custom', JSON.stringify(c)); }
+  // open at a section chosen by name (rule "open at section")
+  {
+    const params = { service: 'shacharit', nusach: 'ashkenaz', date: '2026-12-16' };
+    const b = await R._build(params);
+    const target = b.nav[Math.min(3, b.nav.length - 1)];
+    const label = target.label.replace(/[\u0591-\u05C7]/g, '');
+    let jumped = null; const orig = R.jump; R.jump = a => { jumped = a; };
+    await R.open(Object.assign({ section: label }, params));
+    R.jump = orig;
+    n++; if (jumped !== target.anchor) { fails++; console.log('FAIL section jump', label, jumped, target.anchor); }
+    else console.log('section jump ok:', label);
+    n++; if (typeof R.navFor !== 'function') { fails++; console.log('FAIL navFor api'); }
+  }
   // heading navigation API exists
   n++; if (typeof R.heading !== 'function' || typeof R.showSample !== 'function') { fails++; console.log('FAIL api'); }
   console.log(`${n - fails}/${n} passed`);

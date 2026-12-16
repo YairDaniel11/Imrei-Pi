@@ -38,7 +38,12 @@ import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
 
 /** Session-only display changes from an auto-open rule. */
-data class Overrides(val theme: String? = null, val fontSize: Int? = null, val autoScroll: Boolean? = null) {
+data class Overrides(
+    val theme: String? = null,
+    val fontSize: Int? = null,
+    val autoScroll: Boolean? = null,
+    val section: String? = null,
+) {
     fun apply(s: AppSettings) = s.copy(
         theme = theme ?: s.theme,
         fontSize = fontSize ?: s.fontSize,
@@ -46,7 +51,7 @@ data class Overrides(val theme: String? = null, val fontSize: Int? = null, val a
     )
 
     companion object {
-        fun of(r: AutoRule) = Overrides(r.theme, r.fontSize, r.autoScroll)
+        fun of(r: AutoRule) = Overrides(r.theme, r.fontSize, r.autoScroll, r.section)
     }
 }
 
@@ -81,7 +86,7 @@ class MainActivity : ComponentActivity() {
             val settings by repo.flow.collectAsState(initial = null)
             val s = settings ?: return@setContent
             val top = stack.last()
-            SiduriTheme(if (top is Screen.Reader) top.overrides.apply(s).theme else s.theme, s.dynamicColor) {
+            SiduriTheme(if (top is Screen.Reader) top.overrides.apply(s).theme else s.theme, s.uiColor) {
                 BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
                 when (top) {
                     Screen.Home -> HomeScreen(
@@ -105,7 +110,7 @@ class MainActivity : ComponentActivity() {
                     Screen.HomeOrder -> HomeOrderScreen(settings = s, repo = repo, onBack = { pop() })
                     Screen.CustomPrayers -> CustomPrayersScreen(settings = s, repo = repo, onBack = { pop() })
                     Screen.Zmanim -> ZmanimScreen(settings = s, repo = repo, onBack = { pop() })
-                    Screen.Rules -> RulesScreen(settings = s, repo = repo, onBack = { pop() })
+                    Screen.Rules -> RulesScreen(settings = s, repo = repo, reader = reader, onBack = { pop() })
                 }
             }
         }

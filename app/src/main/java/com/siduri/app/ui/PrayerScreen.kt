@@ -1,6 +1,7 @@
 package com.siduri.app.ui
 
 import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -50,6 +52,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,7 +96,7 @@ fun PrayerScreen(
         val day = DayModel.compute(settings)
         if (day.restDay || day.isForbidden(screen.prayer)) { onBack(); return@LaunchedEffect }
         reader.view.setBackgroundColor(colors.bg)
-        reader.open(openJson(eff, colors, screen.prayer, day.dateFor(screen.prayer), day.place.israel, eff.autoScroll))
+        reader.open(openJson(eff, colors, screen.prayer, day.dateFor(screen.prayer), day.place.israel, eff.autoScroll, overrides.section))
     }
     LaunchedEffect(eff.fontSize, eff.fontFamily, eff.fontFile, eff.lineHeight, eff.align, eff.nikud, eff.teamim,
         eff.divineName, eff.margin, eff.scrollSpeed, colors) {
@@ -131,6 +136,12 @@ fun PrayerScreen(
     // Hardware keys. The "מקשים" section in settings shows this map to the user.
     DisposableEffect(eff, menu, showNav) {
         activity.readerKeys = handler@{ e ->
+            if (menu && !showNav && (e.keyCode == KeyEvent.KEYCODE_STAR || e.keyCode == KeyEvent.KEYCODE_POUND ||
+                    e.keyCode == KeyEvent.KEYCODE_0)) {
+                // on keypad phones any of these also closes the toolbar
+                if (e.action == KeyEvent.ACTION_UP) menu = false
+                return@handler true
+            }
             if ((menu || showNav) && e.keyCode !in setOf(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN)) {
                 return@handler false
             }
@@ -175,12 +186,16 @@ fun PrayerScreen(
 
     fun save(block: (AppSettings) -> AppSettings) { scope.launch { repo.update(block) } }
 
+    // Back (or the phone's back key) closes the toolbar before leaving the prayer.
+    BackHandler(enabled = menu && !showNav) { menu = false }
+
     Box(Modifier.fillMaxSize().background(Color(colors.bg))) {
         AndroidView(
             factory = { reader.detach(); reader.view },
             modifier = Modifier.fillMaxSize().let { if (eff.fullScreen) it else it.statusBarsPadding().navigationBarsPadding() },
             onRelease = { reader.detach() },
         )
+        if (eff.fullScreen && eff.clock && !menu) Clock(colors.instr)
         if (menu) {
             ReaderToolbar(
                 title = title,
@@ -260,6 +275,8 @@ private fun ReaderToolbar(
     onClose: () -> Unit,
 ) {
     val bar = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.98f)
+    val closeFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { closeFocus.requestFocus() } }
     Box(Modifier.fillMaxSize()) {
         // tapping outside the bars closes them
         Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose))
@@ -276,6 +293,10 @@ private fun ReaderToolbar(
                     }
                     IconButton(onClick = onTheme) {
                         Icon(if (dark) Icons.Filled.LightMode else Icons.Filled.DarkMode, contentDescription = "בהיר/כהה")
+                    }
+                    // gets focus when the toolbar opens, so OK on a keypad closes it again
+                    IconButton(onClick = onClose, modifier = Modifier.focusRequester(closeFocus)) {
+                        Icon(Icons.Filled.Close, contentDescription = "סגירת הסרגל")
                     }
                 }
                 if (hasNav) {
@@ -312,4 +333,24 @@ private fun ReaderToolbar(
             }
         }
     }
+}
+
+/** A small clock in the top-left corner, shown in full screen (the status bar is hidden). */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.Clock(color: Int) {
+    var now by remember { mutableStateOf(java.util.Date()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = java.util.Date()
+            kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L + 50)
+        }
+    }
+    val text = remember(now) { java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(now) }
+    Text(
+        text,
+        color = Color(color).copy(alpha = 0.85f),
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.align(AbsoluteAlignment.TopLeft).padding(horizontal = 4.dp, vertical = 1.dp),
+    )
 }

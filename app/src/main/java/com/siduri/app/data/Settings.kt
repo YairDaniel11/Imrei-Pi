@@ -36,7 +36,10 @@ data class AppSettings(
     val fontFile: String = "",            // a font file from the device (absolute path); overrides fontFamily
     val keepScreenOn: Boolean = true,
     val fullScreen: Boolean = true,
-    val dynamicColor: Boolean = false,     // Material You colors (Android 12+)
+    val dynamicColor: Boolean = false,     // legacy; replaced by uiColor = "system"
+    val uiColor: String = "gold",          // interface colors: a preset name, or "system" (Material You)
+    val clock: Boolean = true,             // small clock in the corner in full screen
+    val reminderSound: String = "alarm",   // alarm | notification | silent | a ringtone URI
     // מקשים
     val volumeKeysPage: Boolean = true,
     val keyScrollLines: Int = 3,           // lines per D-pad up/down press
@@ -106,6 +109,7 @@ data class AutoRule(
     val theme: String? = null,
     val fontSize: Int? = null,
     val autoScroll: Boolean? = null,
+    val section: String? = null,           // open at this heading (by name)
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("prayer", prayerId).put("days", JSONArray(days.sorted()))
@@ -113,6 +117,7 @@ data class AutoRule(
         .put("theme", theme ?: JSONObject.NULL)
         .put("fontSize", fontSize ?: JSONObject.NULL)
         .put("auto", autoScroll ?: JSONObject.NULL)
+        .put("section", section ?: JSONObject.NULL)
 
     fun matches(dayOfWeek: Int, minuteOfDay: Int): Boolean {
         if (!enabled) return false
@@ -138,6 +143,7 @@ data class AutoRule(
                 theme = if (o.isNull("theme")) null else o.optString("theme"),
                 fontSize = if (o.isNull("fontSize")) null else o.optInt("fontSize"),
                 autoScroll = if (o.isNull("auto")) null else o.optBoolean("auto"),
+                section = if (o.isNull("section")) null else o.optString("section").ifBlank { null },
             )
         }
     }
@@ -160,6 +166,9 @@ object Keys {
     val fontFile = stringPreferencesKey("fontFile")
     val fullScreen = booleanPreferencesKey("fullScreen")
     val dynamicColor = booleanPreferencesKey("dynamicColor")
+    val uiColor = stringPreferencesKey("uiColor")
+    val clock = booleanPreferencesKey("clock")
+    val reminderSound = stringPreferencesKey("reminderSound")
     val keyScrollLines = intPreferencesKey("keyScrollLines")
     val digitSpeedKeys = booleanPreferencesKey("digitSpeedKeys")
     val homeOrder = stringPreferencesKey("homeOrder")
@@ -198,6 +207,9 @@ private fun Preferences.toSettings(): AppSettings {
         fontFile = this[Keys.fontFile] ?: d.fontFile,
         fullScreen = this[Keys.fullScreen] ?: d.fullScreen,
         dynamicColor = this[Keys.dynamicColor] ?: d.dynamicColor,
+        uiColor = this[Keys.uiColor] ?: if (this[Keys.dynamicColor] == true) "system" else d.uiColor,
+        clock = this[Keys.clock] ?: d.clock,
+        reminderSound = this[Keys.reminderSound] ?: d.reminderSound,
         keyScrollLines = this[Keys.keyScrollLines] ?: d.keyScrollLines,
         digitSpeedKeys = this[Keys.digitSpeedKeys] ?: d.digitSpeedKeys,
         homeOrder = this[Keys.homeOrder]?.let { strList(it) } ?: d.homeOrder,
@@ -257,6 +269,9 @@ class SettingsRepo(private val context: Context) {
             p[Keys.fontFile] = s.fontFile
             p[Keys.fullScreen] = s.fullScreen
             p[Keys.dynamicColor] = s.dynamicColor
+            p[Keys.uiColor] = s.uiColor
+            p[Keys.clock] = s.clock
+            p[Keys.reminderSound] = s.reminderSound
             p[Keys.keyScrollLines] = s.keyScrollLines
             p[Keys.digitSpeedKeys] = s.digitSpeedKeys
             p[Keys.homeOrder] = JSONArray(s.homeOrder).toString()

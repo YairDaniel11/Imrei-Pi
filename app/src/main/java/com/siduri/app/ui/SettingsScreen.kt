@@ -12,7 +12,11 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.EditNote
@@ -171,10 +177,10 @@ fun SettingsScreen(
             }
             Divider()
             SwitchRow("השארת המסך דלוק בתפילה", s.keepScreenOn, icon = Icons.Filled.LightMode) { v -> save { it.copy(keepScreenOn = v) } }
-            if (android.os.Build.VERSION.SDK_INT >= 31) {
-                Divider()
-                SwitchRow("צבעי מערכת (Material You)", s.dynamicColor, sub = "צבעי התפריטים לפי הטפט") { v -> save { it.copy(dynamicColor = v) } }
-            }
+            Divider()
+            SwitchRow("שעון בפינה במסך מלא", s.clock, icon = Icons.Filled.AccessTime) { v -> save { it.copy(clock = v) } }
+            Divider()
+            UiColorRow(s.uiColor) { v -> save { it.copy(uiColor = v) } }
         }
 
         group("תוכן") {
@@ -268,6 +274,38 @@ fun SettingsScreen(
             onPickFamily = { fam -> save { it.copy(fontFamily = fam, fontFile = "") }; fontDialog = false },
             onPickFile = { path -> save { it.copy(fontFile = path) }; fontDialog = false },
         )
+    }
+}
+
+/** Interface (menus) colors: presets, or the wallpaper colors on Android 12+. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun UiColorRow(selected: String, onSelect: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Text("צבעי הממשק", style = MaterialTheme.typography.bodyLarge)
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(top = 6.dp),
+        ) {
+            UI_PALETTES.forEach { p ->
+                val sel = p.id == selected
+                val c = androidx.compose.ui.graphics.Color(if (isDark("system")) p.primaryDark else p.primary)
+                Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onSelect(p.id) }.padding(2.dp)) {
+                    Box(
+                        Modifier.size(34.dp)
+                            .background(c, CircleShape)
+                            .border(if (sel) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) { if (sel) Icon(androidx.compose.material.icons.Icons.Filled.Check, null, tint = androidx.compose.ui.graphics.Color.White) }
+                    Text(p.label, fontSize = 11.sp)
+                }
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            Box(Modifier.padding(top = 4.dp)) { Chip("לפי הטפט (Material You)", selected == "system") { onSelect("system") } }
+        }
     }
 }
 

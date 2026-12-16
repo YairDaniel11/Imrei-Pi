@@ -1,6 +1,14 @@
 package com.siduri.app.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.net.Uri
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.runtime.DisposableEffect
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -95,6 +103,7 @@ fun ZmanimScreen(settings: AppSettings, repo: SettingsRepo, onBack: () -> Unit) 
                     Divider()
                 }
                 item { SectionHeader("תזכורות") }
+                item { ReminderSoundRow(settings, repo) }
                 items(settings.reminders, key = { it.id }) { r ->
                     val key = runCatching { ZmanKey.valueOf(r.zman) }.getOrNull()
                     Row(
@@ -172,4 +181,49 @@ private fun ReminderDialog(
             }
         },
     )
+}
+
+/** Sound for all reminders: alarm tone, notification tone, any ringtone on the device, or silent. */
+@Composable
+private fun ReminderSoundRow(settings: AppSettings, repo: SettingsRepo) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val cur = settings.reminderSound
+    fun set(v: String) = scope.launch {
+        repo.update { it.copy(reminderSound = v) }
+        Scheduler.channelFor(context, v)
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        @Suppress("DEPRECATION")
+        val uri = res.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        if (res.resultCode == Activity.RESULT_OK && uri != null) set(uri.toString())
+    }
+    val custom = cur !in listOf("alarm", "notification", "silent")
+    val customName = remember(cur) {
+        if (!custom) null else runCatching { RingtoneManager.getRingtone(context, Uri.parse(cur))?.getTitle(context) }.getOrNull() ?: "צליל שנבחר"
+    }
+    var playing by remember { mutableStateOf<Ringtone?>(null) }
+    DisposableEffect(Unit) { onDispose { playing?.stop() } }
+    ChoiceRow(
+        "צליל תזכורת",
+        listOf("alarm" to "שעון מעורר", "notification" to "התראה", "silent" to "שקט") + (if (custom) listOf(cur to (customName ?: "")) else emptyList()),
+        cur,
+        icon = Icons.Filled.NotificationsActive,
+    ) { set(it) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = {
+            val i = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM or RingtoneManager.TYPE_NOTIFICATION or RingtoneManager.TYPE_RINGTONE)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "צליל תזכורת")
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Scheduler.soundUri(cur))
+            runCatching { picker.launch(i) }
+        }) { Text("בחירת צליל…") }
+        TextButton(onClick = {
+            if (playing?.isPlaying == true) { playing?.stop(); playing = null }
+            else playing = Scheduler.preview(context, cur)
+        }, enabled = cur != "silent") { Text(if (playing?.isPlaying == true) "עצירה" else "השמעה") }
+    }
+    Divider()
 }

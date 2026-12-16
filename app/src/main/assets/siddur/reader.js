@@ -238,6 +238,16 @@
     }
     if (dir < 0) scroller().scrollTop = 0;
   }
+  // Open at a section chosen by name (anchors can shift on days with additions).
+  function norm(t) { return String(t || '').replace(/[\u0591-\u05C7]/g, '').replace(/\s+/g, ' ').trim(); }
+  function jumpToLabel(label, nav) {
+    var want = norm(label), hit = null, i;
+    for (i = 0; i < nav.length && !hit; i++) if (norm(nav[i].label) === want) hit = nav[i];
+    for (i = 0; i < nav.length && !hit; i++) if (norm(nav[i].label).indexOf(want) === 0) hit = nav[i];
+    if (hit) api.jump(hit.anchor);
+    return !!hit;
+  }
+
   var lastSection = -2, sectionTimer = null;
   function reportSection() {
     sectionTimer = null;
@@ -310,6 +320,7 @@
           call('onLoaded', r.title, JSON.stringify(r.nav.map(function (n) {
             return { label: global.SiduriDivineName.apply(n.label, state.display.divineName), anchor: n.anchor };
           })));
+          if (p.section) jumpToLabel(p.section, r.nav);
           if (p.autoscroll) setAuto(true);
         });
       };
@@ -332,6 +343,15 @@
     scrollBy: function (px) { scroller().scrollTop += px; },
     scrollLines: scrollLines,
     heading: gotoHeading,
+    // Section list of a prayer without showing it (for choosing a start section in a rule).
+    navFor: function (reqId, p) {
+      if (typeof p === 'string') p = JSON.parse(p);
+      build(p).then(function (r) {
+        call('onNav', reqId, JSON.stringify(r.nav.map(function (n) {
+          return { label: n.label, shown: global.SiduriDivineName.apply(n.label, state.display.divineName) };
+        })));
+      }, function () { call('onNav', reqId, '[]'); });
+    },
     // Settings preview: show fixed sample HTML with the current display settings.
     showSample: function (html) { state.raw = html; paint(false); },
     jump: function (anchor) {

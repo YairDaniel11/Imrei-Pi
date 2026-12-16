@@ -62,7 +62,7 @@ private const val B64 = android.util.Base64.URL_SAFE or android.util.Base64.NO_W
 fun devFontUrl(path: String): String =
     DEVFONT_PREFIX + android.util.Base64.encodeToString(path.toByteArray(), B64) + "." + path.substringAfterLast('.', "ttf")
 
-fun openJson(s: AppSettings, c: ReaderColors, prayer: Prayer, date: LocalDate, israel: Boolean, autoscroll: Boolean): JSONObject {
+fun openJson(s: AppSettings, c: ReaderColors, prayer: Prayer, date: LocalDate, israel: Boolean, autoscroll: Boolean, section: String? = null): JSONObject {
     val o = JSONObject()
         .put("nusach", s.nusach)
         .put("withMinyan", s.withMinyan)
@@ -70,6 +70,7 @@ fun openJson(s: AppSettings, c: ReaderColors, prayer: Prayer, date: LocalDate, i
         .put("date", date.toString())
         .put("autoscroll", autoscroll)
         .put("display", displayJson(s, c))
+    if (!section.isNullOrBlank()) o.put("section", section)
     when {
         prayer.isService -> o.put("service", prayer.engineId)
         prayer.isCustom -> s.customPrayers.firstOrNull { it.id == prayer.engineId }?.let {
@@ -91,6 +92,7 @@ class ReaderBridge(private val listener: () -> Listener?) {
         fun onTapCenter()
         fun onAutoscroll(on: Boolean)
         fun onSection(anchor: String, label: String) {}
+        fun onNav(reqId: Int, items: List<Pair<String, String>>) {}
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -109,6 +111,13 @@ class ReaderBridge(private val listener: () -> Listener?) {
     @JavascriptInterface fun onTapCenter() { main.post { listener()?.onTapCenter() } }
     @JavascriptInterface fun onAutoscroll(on: Boolean) { main.post { listener()?.onAutoscroll(on) } }
     @JavascriptInterface fun onSection(anchor: String, label: String) { main.post { listener()?.onSection(anchor, label) } }
+    @JavascriptInterface fun onNav(reqId: Int, json: String) {
+        val items = runCatching {
+            val a = JSONArray(json)
+            (0 until a.length()).map { a.getJSONObject(it).let { o -> o.getString("label") to o.optString("shown", o.getString("label")) } }
+        }.getOrDefault(emptyList())
+        main.post { listener()?.onNav(reqId, items) }
+    }
 }
 
 /**
@@ -129,6 +138,16 @@ class ReaderWeb(context: Context) {
         override fun onTapCenter() { listener?.onTapCenter() }
         override fun onAutoscroll(on: Boolean) { listener?.onAutoscroll(on) }
         override fun onSection(anchor: String, label: String) { listener?.onSection(anchor, label) }
+        override fun onNav(reqId: Int, items: List<Pair<String, String>>) { navCallbacks.remove(reqId)?.invoke(items) }
+    }
+    private val navCallbacks = mutableMapOf<Int, (List<Pair<String, String>>) -> Unit>()
+    private var navSeq = 0
+
+    /** Section labels (raw, shown) of a prayer, without displaying it. */
+    fun navFor(params: JSONObject, cb: (List<Pair<String, String>>) -> Unit) {
+        val id = ++navSeq
+        navCallbacks[id] = cb
+        js("SiduriReader.navFor($id, ${JSONObject.quote(params.toString())})")
     }
 
     @SuppressLint("SetJavaScriptEnabled")

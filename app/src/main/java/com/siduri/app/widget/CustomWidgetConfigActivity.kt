@@ -36,7 +36,7 @@ class CustomWidgetConfigActivity : ComponentActivity() {
 
         val settings = com.siduri.app.data.SettingsRepo(this).getBlocking()
         setContent {
-            SiduriTheme("system") {
+            SiduriTheme("system", settings.uiColor) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(Modifier.systemBarsPadding()) {
                         Text("איזו תפילה יפתח הווידג'ט?", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(12.dp))

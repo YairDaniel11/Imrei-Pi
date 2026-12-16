@@ -7,6 +7,10 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -38,17 +42,52 @@ object Scheduler {
     private const val ACTION_TICK = "com.siduri.app.TICK"
     private const val PREFS = "alarms"
 
-    fun ensureChannel(context: Context) {
+    /** The sound for reminders: the alarm tone, the notification tone, a chosen ringtone, or none. */
+    fun soundUri(sound: String): Uri? = when (sound) {
+        "silent" -> null
+        "notification" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        "alarm", "" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        else -> Uri.parse(sound)
+    }
+
+    private fun attrs(sound: String): AudioAttributes = AudioAttributes.Builder()
+        .setUsage(if (sound == "notification" || sound == "silent") AudioAttributes.USAGE_NOTIFICATION else AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+
+    /**
+     * A channel's sound cannot change after it is created, so each sound choice
+     * gets its own channel, and channels for other choices are removed.
+     */
+    fun channelFor(context: Context, sound: String): String {
+        val id = CHANNEL + "_" + Integer.toHexString(sound.hashCode())
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = context.getSystemService(NotificationManager::class.java)
-            if (nm.getNotificationChannel(CHANNEL) == null) {
+            nm.notificationChannels.filter { it.id.startsWith(CHANNEL) && it.id != id }.forEach { nm.deleteNotificationChannel(it.id) }
+            if (nm.getNotificationChannel(id) == null) {
                 nm.createNotificationChannel(
-                    NotificationChannel(CHANNEL, "תזכורות זמנים", NotificationManager.IMPORTANCE_HIGH).apply {
+                    NotificationChannel(id, "תזכורות זמנים", NotificationManager.IMPORTANCE_HIGH).apply {
                         description = "תזכורת לפני זמן הלכתי"
+                        setSound(soundUri(sound), attrs(sound))
+                        enableVibration(sound != "silent")
                     },
                 )
             }
         }
+        return id
+    }
+
+    fun ensureChannel(context: Context) {
+        channelFor(context, SettingsRepo(context).getBlocking().reminderSound)
+    }
+
+    /** Plays the chosen sound once, for the "test" button in settings. */
+    fun preview(context: Context, sound: String): Ringtone? {
+        val uri = soundUri(sound) ?: return null
+        return runCatching {
+            RingtoneManager.getRingtone(context, uri)?.apply { audioAttributes = attrs(sound); play() }
+        }.getOrNull()
     }
 
     fun rescheduleAll(context: Context) {
@@ -128,7 +167,7 @@ object Scheduler {
         val tz = TimeZone.getTimeZone(Place.from(settings).tz)
         val hhmm = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = tz }.format(Date(time))
         val text = if (min > 0) "${key.label} בעוד $min דקות ($hhmm)" else "${key.label} עכשיו ($hhmm)"
-        ensureChannel(context)
+        val channel = channelFor(context, settings.reminderSound)
         val open = prayerFor(key)
         val tap = PendingIntent.getActivity(
             context, key.ordinal + 100,
@@ -136,7 +175,8 @@ object Scheduler {
             else Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = NotificationCompat.Builder(context, CHANNEL)
+        val sound = soundUri(settings.reminderSound)
+        val n = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(key.label)
             .setContentText(text)
@@ -144,6 +184,11 @@ object Scheduler {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(tap)
+            .apply {
+                // before Android 8 the sound is set on each notification
+                if (sound != null) setSound(sound, if (settings.reminderSound == "notification") android.media.AudioManager.STREAM_NOTIFICATION else android.media.AudioManager.STREAM_ALARM)
+                if (settings.reminderSound != "silent") setVibrate(longArrayOf(0, 400, 200, 400))
+            }
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(key.ordinal + 1, n) }
     }
