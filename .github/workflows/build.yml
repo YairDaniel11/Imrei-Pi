@@ -26,6 +26,9 @@ jobs:
       - name: Build APK
         run: ./gradlew assembleRelease --console=plain
       - uses: actions/upload-artifact@v4
+        # the account's artifact storage can fill up; that must not fail the build
+        continue-on-error: true
         with:
+          retention-days: 5
           name: siduri-apk
           path: app/build/outputs/apk/release/app-release.apk
