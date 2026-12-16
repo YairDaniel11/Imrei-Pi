@@ -31,6 +31,8 @@ import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.EditNote
@@ -195,6 +197,19 @@ fun SettingsScreen(
             StepperRow("מהירות גלילה", "${s.scrollSpeed}", icon = Icons.Filled.Speed,
                 onMinus = { save { it.copy(scrollSpeed = (it.scrollSpeed - 1).coerceAtLeast(1)) } },
                 onPlus = { save { it.copy(scrollSpeed = (it.scrollSpeed + 1).coerceAtMost(10)) } })
+        }
+
+        group("שמירת ערנות") {
+            SwitchRow("רטט כשאין תזוזה", s.alert, sub = "אם לא גללת זמן מה (או שהגלילה האוטומטית הגיעה לסוף ולא יצאת), הטלפון ירטוט עד שתזיז. אפשר גם להפעיל מהסרגל.",
+                icon = Icons.Filled.Vibration) { v -> save { it.copy(alert = v) } }
+            Divider()
+            StepperRow("אחרי כמה דקות", "${s.alertMinutes}", icon = Icons.Filled.Timer,
+                onMinus = { save { it.copy(alertMinutes = (it.alertMinutes - 1).coerceAtLeast(1)) } },
+                onPlus = { save { it.copy(alertMinutes = (it.alertMinutes + 1).coerceAtMost(30)) } })
+            Divider()
+            StepperRow("משך הרטט (שניות)", "${s.alertSeconds}", sub = "נעצר מיד כשמזיזים", icon = Icons.Filled.Vibration,
+                onMinus = { save { it.copy(alertSeconds = (it.alertSeconds - 1).coerceAtLeast(1)) } },
+                onPlus = { save { it.copy(alertSeconds = (it.alertSeconds + 1).coerceAtMost(60)) } })
         }
 
         group("תפריט ראשי") {

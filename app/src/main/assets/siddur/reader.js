@@ -7,7 +7,7 @@
  * Native → JS:  SiduriReader.open(params), .setDisplay(display), .page(dir),
  *               .scrollBy(px), .jump(anchor), .autoscroll(on), .setSpeed(level)
  * JS → native:  SiduriHost.onLoaded(title, navJson), .onError(msg),
- *               .onTapCenter(), .onAutoscroll(on), .onSection(anchor, label)
+ *               .onTapCenter(), .onAutoscroll(on), .onSection(anchor, label), .onActivity()
  */
 (function (global) {
   'use strict';
@@ -257,7 +257,18 @@
     var hs = headings();
     call('onSection', i >= 0 ? hs[i].id : '', i >= 0 ? hs[i].textContent : '');
   }
-  function onScroll() { if (!sectionTimer) sectionTimer = setTimeout(reportSection, 150); }
+  // the native side uses this to see the reader is awake (שמירת ערנות)
+  var lastActivity = 0;
+  function activity() {
+    var t = Date.now();
+    if (t - lastActivity < 1000) return;
+    lastActivity = t;
+    call('onActivity');
+  }
+  function onScroll() {
+    if (!sectionTimer) sectionTimer = setTimeout(reportSection, 150);
+    if (!state.auto) activity();
+  }
 
   var autoLast = 0, autoAcc = 0, holdUntil = 0;
   function pxPerSec() {
@@ -373,7 +384,7 @@
   if (doc && doc.addEventListener) {
     doc.addEventListener('click', onClick);
     global.addEventListener('scroll', onScroll, { passive: true });
-    doc.addEventListener('touchstart', function () { if (state.auto) holdUntil = Infinity; }, { passive: true });
+    doc.addEventListener('touchstart', function () { if (state.auto) holdUntil = Infinity; activity(); }, { passive: true });
     doc.addEventListener('touchend', function () { if (state.auto) holdUntil = performance.now() + 600; }, { passive: true });
     doc.addEventListener('keydown', function (e) {
       if (e.key === 'PageDown' || e.key === ' ') { page(1); e.preventDefault(); }

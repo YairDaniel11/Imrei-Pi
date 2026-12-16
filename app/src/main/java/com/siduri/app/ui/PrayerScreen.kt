@@ -1,5 +1,20 @@
 package com.siduri.app.ui
 
+import android.content.Context
+import android.os.Build
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.widget.Toast
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -91,6 +106,9 @@ fun PrayerScreen(
     var menu by remember(screen) { mutableStateOf(false) }
     var showNav by remember(screen) { mutableStateOf(false) }
     var auto by remember(screen) { mutableStateOf(false) }
+    // שמירת ערנות: time of the last scroll, touch or key
+    var lastActive by remember(screen) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    fun poke() { lastActive = SystemClock.elapsedRealtime() }
 
     LaunchedEffect(screen) {
         val day = DayModel.compute(settings)
@@ -115,6 +133,7 @@ fun PrayerScreen(
             override fun onTapCenter() { menu = !menu }
             override fun onAutoscroll(on: Boolean) { auto = on }
             override fun onSection(anchor: String, label: String) { sectionAnchor = anchor; section = label }
+            override fun onActivity() { poke() }
         }
         onDispose {
             reader.listener = null
@@ -136,6 +155,7 @@ fun PrayerScreen(
     // Hardware keys. The "מקשים" section in settings shows this map to the user.
     DisposableEffect(eff, menu, showNav) {
         activity.readerKeys = handler@{ e ->
+            poke()
             if (menu && !showNav && (e.keyCode == KeyEvent.KEYCODE_STAR || e.keyCode == KeyEvent.KEYCODE_POUND ||
                     e.keyCode == KeyEvent.KEYCODE_0)) {
                 // on keypad phones any of these also closes the toolbar
@@ -186,6 +206,29 @@ fun PrayerScreen(
 
     fun save(block: (AppSettings) -> AppSettings) { scope.launch { repo.update(block) } }
 
+    // שמירת ערנות: with no scroll for alertMinutes (autoscroll off, or it reached the end),
+    // vibrate until the user moves, for at most alertSeconds. Runs only while the app is in front.
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(screen, eff.alert, eff.alertMinutes, eff.alertSeconds, auto) {
+        if (!eff.alert || auto) return@LaunchedEffect
+        poke()
+        val buzz = Buzzer(context)
+        try {
+            while (true) {
+                val wait = lastActive + eff.alertMinutes * 60_000L - SystemClock.elapsedRealtime()
+                if (wait > 0) { delay(wait); continue }
+                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) { poke(); continue }
+                val mark = lastActive
+                val start = SystemClock.elapsedRealtime()
+                buzz.start()
+                while (lastActive == mark && SystemClock.elapsedRealtime() - start < eff.alertSeconds * 1000L) delay(100)
+                buzz.stop()
+                if (lastActive == mark) poke()  // no response: count again from now
+            }
+        } finally { buzz.stop() }
+    }
+
     // Back (or the phone's back key) closes the toolbar before leaving the prayer.
     BackHandler(enabled = menu && !showNav) { menu = false }
 
@@ -195,7 +238,7 @@ fun PrayerScreen(
             modifier = Modifier.fillMaxSize().let { if (eff.fullScreen) it else it.statusBarsPadding().navigationBarsPadding() },
             onRelease = { reader.detach() },
         )
-        if (eff.fullScreen && eff.clock && !menu) Clock(colors.instr)
+        if (eff.fullScreen && eff.clock && !menu) Clock(colors.text, colors.bg, colors.instr)
         if (menu) {
             ReaderToolbar(
                 title = title,
@@ -204,6 +247,12 @@ fun PrayerScreen(
                 fontSize = eff.fontSize,
                 speed = eff.scrollSpeed,
                 dark = dark,
+                alert = eff.alert,
+                onAlert = {
+                    val v = !eff.alert
+                    save { it.copy(alert = v) }
+                    Toast.makeText(context, if (v) "שמירת ערנות פעילה" else "שמירת ערנות כבויה", Toast.LENGTH_SHORT).show()
+                },
                 hasNav = nav.isNotEmpty(),
                 onBack = onBack,
                 onNav = { showNav = true },
@@ -264,6 +313,8 @@ private fun ReaderToolbar(
     fontSize: Int,
     speed: Int,
     dark: Boolean,
+    alert: Boolean,
+    onAlert: () -> Unit,
     hasNav: Boolean,
     onBack: () -> Unit,
     onNav: () -> Unit,
@@ -290,6 +341,10 @@ private fun ReaderToolbar(
                             Text(section, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                    }
+                    IconButton(onClick = onAlert) {
+                        Icon(Icons.Filled.Vibration, contentDescription = "שמירת ערנות",
+                            tint = if (alert) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
                     }
                     IconButton(onClick = onTheme) {
                         Icon(if (dark) Icons.Filled.LightMode else Icons.Filled.DarkMode, contentDescription = "בהיר/כהה")
@@ -337,20 +392,51 @@ private fun ReaderToolbar(
 
 /** A small clock in the top-left corner, shown in full screen (the status bar is hidden). */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.Clock(color: Int) {
+private fun androidx.compose.foundation.layout.BoxScope.Clock(text: Int, bg: Int, edge: Int) {
     var now by remember { mutableStateOf(java.util.Date()) }
     LaunchedEffect(Unit) {
         while (true) {
             now = java.util.Date()
-            kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L + 50)
+            delay(60_000L - System.currentTimeMillis() % 60_000L + 50)
         }
     }
-    val text = remember(now) { java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(now) }
+    val label = remember(now) { java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(now) }
+    // its own background, so it stays readable over the prayer text
     Text(
-        text,
-        color = Color(color).copy(alpha = 0.85f),
+        label,
+        color = Color(text),
         fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.align(AbsoluteAlignment.TopLeft).padding(horizontal = 4.dp, vertical = 1.dp),
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.align(AbsoluteAlignment.TopLeft)
+            .padding(2.dp)
+            .shadow(3.dp, RoundedCornerShape(6.dp))
+            .background(Color(bg), RoundedCornerShape(6.dp))
+            .border(1.dp, Color(edge).copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
     )
+}
+
+/** Repeating vibration for שמירת ערנות. */
+private class Buzzer(context: Context) {
+    private val vib: Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
+        context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+    } else {
+        @Suppress("DEPRECATION") context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    }
+    private var on = false
+    private val pattern = longArrayOf(0, 600, 300)
+
+    fun start() {
+        val v = vib ?: return
+        on = true
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(pattern, 0))
+            else @Suppress("DEPRECATION") v.vibrate(pattern, 0)
+        }
+    }
+
+    fun stop() {
+        if (on) runCatching { vib?.cancel() }
+        on = false
+    }
 }

@@ -93,6 +93,7 @@ class ReaderBridge(private val listener: () -> Listener?) {
         fun onAutoscroll(on: Boolean)
         fun onSection(anchor: String, label: String) {}
         fun onNav(reqId: Int, items: List<Pair<String, String>>) {}
+        fun onActivity() {}
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -111,6 +112,7 @@ class ReaderBridge(private val listener: () -> Listener?) {
     @JavascriptInterface fun onTapCenter() { main.post { listener()?.onTapCenter() } }
     @JavascriptInterface fun onAutoscroll(on: Boolean) { main.post { listener()?.onAutoscroll(on) } }
     @JavascriptInterface fun onSection(anchor: String, label: String) { main.post { listener()?.onSection(anchor, label) } }
+    @JavascriptInterface fun onActivity() { main.post { listener()?.onActivity() } }
     @JavascriptInterface fun onNav(reqId: Int, json: String) {
         val items = runCatching {
             val a = JSONArray(json)
@@ -139,6 +141,7 @@ class ReaderWeb(context: Context) {
         override fun onAutoscroll(on: Boolean) { listener?.onAutoscroll(on) }
         override fun onSection(anchor: String, label: String) { listener?.onSection(anchor, label) }
         override fun onNav(reqId: Int, items: List<Pair<String, String>>) { navCallbacks.remove(reqId)?.invoke(items) }
+        override fun onActivity() { listener?.onActivity() }
     }
     private val navCallbacks = mutableMapOf<Int, (List<Pair<String, String>>) -> Unit>()
     private var navSeq = 0

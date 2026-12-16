@@ -40,6 +40,10 @@ data class AppSettings(
     val uiColor: String = "gold",          // interface colors: a preset name, or "system" (Material You)
     val clock: Boolean = true,             // small clock in the corner in full screen
     val reminderSound: String = "alarm",   // alarm | notification | silent | a ringtone URI
+    // שמירת ערנות: vibrate when the reader has not moved for a while
+    val alert: Boolean = false,
+    val alertMinutes: Int = 3,
+    val alertSeconds: Int = 5,
     // מקשים
     val volumeKeysPage: Boolean = true,
     val keyScrollLines: Int = 3,           // lines per D-pad up/down press
@@ -168,6 +172,9 @@ object Keys {
     val dynamicColor = booleanPreferencesKey("dynamicColor")
     val uiColor = stringPreferencesKey("uiColor")
     val clock = booleanPreferencesKey("clock")
+    val alert = booleanPreferencesKey("alert")
+    val alertMinutes = intPreferencesKey("alertMinutes")
+    val alertSeconds = intPreferencesKey("alertSeconds")
     val reminderSound = stringPreferencesKey("reminderSound")
     val keyScrollLines = intPreferencesKey("keyScrollLines")
     val digitSpeedKeys = booleanPreferencesKey("digitSpeedKeys")
@@ -209,6 +216,9 @@ private fun Preferences.toSettings(): AppSettings {
         dynamicColor = this[Keys.dynamicColor] ?: d.dynamicColor,
         uiColor = this[Keys.uiColor] ?: if (this[Keys.dynamicColor] == true) "system" else d.uiColor,
         clock = this[Keys.clock] ?: d.clock,
+        alert = this[Keys.alert] ?: d.alert,
+        alertMinutes = this[Keys.alertMinutes] ?: d.alertMinutes,
+        alertSeconds = this[Keys.alertSeconds] ?: d.alertSeconds,
         reminderSound = this[Keys.reminderSound] ?: d.reminderSound,
         keyScrollLines = this[Keys.keyScrollLines] ?: d.keyScrollLines,
         digitSpeedKeys = this[Keys.digitSpeedKeys] ?: d.digitSpeedKeys,
@@ -271,6 +281,9 @@ class SettingsRepo(private val context: Context) {
             p[Keys.dynamicColor] = s.dynamicColor
             p[Keys.uiColor] = s.uiColor
             p[Keys.clock] = s.clock
+            p[Keys.alert] = s.alert
+            p[Keys.alertMinutes] = s.alertMinutes
+            p[Keys.alertSeconds] = s.alertSeconds
             p[Keys.reminderSound] = s.reminderSound
             p[Keys.keyScrollLines] = s.keyScrollLines
             p[Keys.digitSpeedKeys] = s.digitSpeedKeys
