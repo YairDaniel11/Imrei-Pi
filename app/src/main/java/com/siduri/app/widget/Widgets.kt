@@ -111,7 +111,7 @@ class CustomPrayerWidget : GlanceAppWidget() {
         val day = DayModel.compute(s)
         provideContent {
             val prefs = currentState<Preferences>()
-            val p = prefs[PRAYER_KEY]?.let { Prayers.byId(it) }
+            val p = prefs[PRAYER_KEY]?.let { com.siduri.app.prayer.findPrayer(s, it) }
             when {
                 p == null -> PrayerCard(context, "סידור", "בחרו תפילה", "", null)
                 day.restDay || day.isForbidden(p) -> PrayerCard(context, p.title, "שבת שלום", "", null)

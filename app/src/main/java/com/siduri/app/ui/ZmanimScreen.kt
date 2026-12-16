@@ -71,10 +71,7 @@ fun ZmanimScreen(settings: AppSettings, repo: SettingsRepo, onBack: () -> Unit) 
         ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column {
-            TopBar("זמני היום · ${place.name}", onBack)
-            LazyColumn(Modifier.navigationBarsPadding()) {
+    ScreenScaffold("זמני היום · ${place.name}", onBack) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { offset-- }) { Text("▸ אתמול") }
@@ -120,8 +117,6 @@ fun ZmanimScreen(settings: AppSettings, repo: SettingsRepo, onBack: () -> Unit) 
                         editing = Reminder("r" + System.currentTimeMillis(), ZmanKey.SUNSET.name, 15, true)
                     }, modifier = Modifier.padding(8.dp)) { Text("+ הוספת תזכורת") }
                 }
-            }
-        }
     }
 
     editing?.let { r ->
@@ -154,7 +149,7 @@ private fun ReminderDialog(
         title = { Text(if (isNew) "תזכורת חדשה" else "עריכת תזכורת") },
         text = {
             Column {
-                StepperRow("דקות לפני", "$minutes", { minutes = (minutes - 5).coerceAtLeast(0) }, { minutes = (minutes + 5).coerceAtMost(180) })
+                StepperRow("דקות לפני", "$minutes", onMinus = { minutes = (minutes - 5).coerceAtLeast(0) }, onPlus = { minutes = (minutes + 5).coerceAtMost(180) })
                 Text("לפני:", modifier = Modifier.padding(top = 6.dp))
                 LazyColumn(Modifier.heightIn(max = 220.dp)) {
                     items(ZmanKey.entries.toList()) { k ->

@@ -22,7 +22,10 @@ import com.siduri.app.data.SettingsRepo
 import com.siduri.app.prayer.DayModel
 import com.siduri.app.prayer.Prayer
 import com.siduri.app.prayer.Prayers
+import com.siduri.app.prayer.findPrayer
 import com.siduri.app.reminders.Scheduler
+import com.siduri.app.ui.CustomPrayersScreen
+import com.siduri.app.ui.HomeOrderScreen
 import com.siduri.app.ui.HomeScreen
 import com.siduri.app.ui.PrayerScreen
 import com.siduri.app.ui.ReaderWeb
@@ -53,6 +56,8 @@ sealed interface Screen {
     data object Settings : Screen
     data object Zmanim : Screen
     data object Rules : Screen
+    data object HomeOrder : Screen
+    data object CustomPrayers : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -76,7 +81,7 @@ class MainActivity : ComponentActivity() {
             val settings by repo.flow.collectAsState(initial = null)
             val s = settings ?: return@setContent
             val top = stack.last()
-            SiduriTheme(if (top is Screen.Reader) top.overrides.apply(s).theme else s.theme) {
+            SiduriTheme(if (top is Screen.Reader) top.overrides.apply(s).theme else s.theme, s.dynamicColor) {
                 BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
                 when (top) {
                     Screen.Home -> HomeScreen(
@@ -95,7 +100,10 @@ class MainActivity : ComponentActivity() {
                     Screen.Settings -> SettingsScreen(
                         settings = s, repo = repo, onBack = { pop() },
                         onRules = { push(Screen.Rules) }, onZmanim = { push(Screen.Zmanim) },
+                        onHomeOrder = { push(Screen.HomeOrder) }, onCustom = { push(Screen.CustomPrayers) },
                     )
+                    Screen.HomeOrder -> HomeOrderScreen(settings = s, repo = repo, onBack = { pop() })
+                    Screen.CustomPrayers -> CustomPrayersScreen(settings = s, repo = repo, onBack = { pop() })
                     Screen.Zmanim -> ZmanimScreen(settings = s, repo = repo, onBack = { pop() })
                     Screen.Rules -> RulesScreen(settings = s, repo = repo, onBack = { pop() })
                 }
@@ -117,7 +125,7 @@ class MainActivity : ComponentActivity() {
         if (stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > 3 * 60_000 && stack.last() == Screen.Home) {
             val settings = repo.getBlocking()
             val rule = matchingRule(settings)
-            val p = rule?.let { Prayers.byId(it.prayerId) }
+            val p = rule?.let { findPrayer(settings, it.prayerId) }
             if (rule != null && p != null) stack.add(Screen.Reader(p, Overrides.of(rule)))
         }
     }
@@ -137,7 +145,7 @@ class MainActivity : ComponentActivity() {
         val explicit = intent?.getStringExtra(EXTRA_PRAYER)
         val prayer: Prayer? = when {
             explicit == CURRENT -> Prayers.byId(DayModel.compute(settings).current)
-            explicit != null -> Prayers.byId(explicit)
+            explicit != null -> findPrayer(settings, explicit)
             else -> null
         }
         if (prayer != null && !DayModel.compute(settings).isForbidden(prayer)) {
@@ -146,7 +154,7 @@ class MainActivity : ComponentActivity() {
         }
         if (intent?.action == Intent.ACTION_MAIN) {
             val rule = matchingRule(settings)
-            val p = rule?.let { Prayers.byId(it.prayerId) }
+            val p = rule?.let { findPrayer(settings, it.prayerId) }
             stack.clear(); stack.add(Screen.Home)
             if (rule != null && p != null) stack.add(Screen.Reader(p, Overrides.of(rule)))
         }
@@ -158,7 +166,7 @@ class MainActivity : ComponentActivity() {
         val min = now.hour * 60 + now.minute
         val day = DayModel.compute(s)
         return s.rules.firstOrNull { r ->
-            r.matches(dow, min) && Prayers.byId(r.prayerId)?.let { !day.restDay && !day.isForbidden(it) } == true
+            r.matches(dow, min) && findPrayer(s, r.prayerId)?.let { !day.restDay && !day.isForbidden(it) } == true
         }
     }
 
@@ -168,9 +176,9 @@ class MainActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    fun setReaderWindow(active: Boolean, keepOn: Boolean) {
+    fun setReaderWindow(active: Boolean, keepOn: Boolean, fullScreen: Boolean) {
         val c = WindowInsetsControllerCompat(window, window.decorView)
-        if (active) {
+        if (active && fullScreen) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
             c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             c.hide(WindowInsetsCompat.Type.systemBars())

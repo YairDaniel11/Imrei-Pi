@@ -35,7 +35,8 @@ import androidx.compose.ui.unit.sp
 import com.siduri.app.data.AppSettings
 import com.siduri.app.data.AutoRule
 import com.siduri.app.data.SettingsRepo
-import com.siduri.app.prayer.Prayers
+import com.siduri.app.prayer.allPrayers
+import com.siduri.app.prayer.findPrayer
 import kotlinx.coroutines.launch
 
 private val DAY_NAMES = listOf("א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳")
@@ -56,10 +57,7 @@ fun RulesScreen(settings: AppSettings, repo: SettingsRepo, onBack: () -> Unit) {
     var editing by remember { mutableStateOf<AutoRule?>(null) }
     fun save(block: (List<AutoRule>) -> List<AutoRule>) = scope.launch { repo.update { it.copy(rules = block(it.rules)) } }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column {
-            TopBar("פתיחה אוטומטית", onBack)
-            LazyColumn(Modifier.navigationBarsPadding()) {
+    ScreenScaffold("פתיחה אוטומטית", onBack) {
                 item {
                     Text(
                         "בפתיחת האפליקציה בימים ובשעות שהוגדרו, התפילה תיפתח ישירות במצב התצוגה שנבחר.",
@@ -73,7 +71,7 @@ fun RulesScreen(settings: AppSettings, repo: SettingsRepo, onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(Prayers.byId(r.prayerId)?.title ?: r.prayerId, fontWeight = FontWeight.SemiBold)
+                            Text(findPrayer(settings, r.prayerId)?.title ?: r.prayerId, fontWeight = FontWeight.SemiBold)
                             Text("${daysLabel(r.days)} · ${hm(r.startMin)}–${hm(r.endMin)}", fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -86,12 +84,11 @@ fun RulesScreen(settings: AppSettings, repo: SettingsRepo, onBack: () -> Unit) {
                         editing = AutoRule("a" + System.currentTimeMillis(), "svc:shacharit", setOf(1, 2, 3, 4, 5, 6), 6 * 60, 9 * 60)
                     }, modifier = Modifier.padding(8.dp)) { Text("+ הוספת כלל") }
                 }
-            }
-        }
     }
 
     editing?.let { r ->
         RuleDialog(
+            settings = settings,
             initial = r,
             isNew = settings.rules.none { it.id == r.id },
             onDismiss = { editing = null },
@@ -107,6 +104,7 @@ fun RulesScreen(settings: AppSettings, repo: SettingsRepo, onBack: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RuleDialog(
+    settings: AppSettings,
     initial: AutoRule,
     isNew: Boolean,
     onDismiss: () -> Unit,
@@ -120,23 +118,19 @@ private fun RuleDialog(
         title = { Text(if (isNew) "כלל חדש" else "עריכת כלל") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                LinkRow("תפילה", Prayers.byId(r.prayerId)?.title) { pickPrayer = true }
+                LinkRow("תפילה", findPrayer(settings, r.prayerId)?.title) { pickPrayer = true }
                 Text("ימים", modifier = Modifier.padding(top = 6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     (1..7).forEach { d ->
                         Chip(DAY_NAMES[d - 1], d in r.days) { r = r.copy(days = if (d in r.days) r.days - d else r.days + d) }
                     }
                 }
-                StepperRow("משעה", hm(r.startMin), { r = r.copy(startMin = (r.startMin - 15 + 1440) % 1440) },
-                    { r = r.copy(startMin = (r.startMin + 15) % 1440) })
-                StepperRow("עד שעה", hm(r.endMin), { r = r.copy(endMin = (r.endMin - 15 + 1440) % 1440) },
-                    { r = r.copy(endMin = (r.endMin + 15) % 1440) })
+                StepperRow("משעה", hm(r.startMin), onMinus = { r = r.copy(startMin = (r.startMin - 15 + 1440) % 1440) }, onPlus = { r = r.copy(startMin = (r.startMin + 15) % 1440) })
+                StepperRow("עד שעה", hm(r.endMin), onMinus = { r = r.copy(endMin = (r.endMin - 15 + 1440) % 1440) }, onPlus = { r = r.copy(endMin = (r.endMin + 15) % 1440) })
                 ChoiceRow("ערכת נושא", listOf<Pair<String?, String>>(null to "כרגיל", "light" to "בהיר", "dark" to "כהה"), r.theme) {
                     r = r.copy(theme = it)
                 }
-                StepperRow("גודל גופן", r.fontSize?.toString() ?: "כרגיל",
-                    { r = r.copy(fontSize = r.fontSize?.let { if (it <= 14) null else it - 2 }) },
-                    { r = r.copy(fontSize = ((r.fontSize ?: 20) + 2).coerceAtMost(60)) })
+                StepperRow("גודל גופן", r.fontSize?.toString() ?: "כרגיל", onMinus = { r = r.copy(fontSize = r.fontSize?.let { if (it <= 14) null else it - 2 }) }, onPlus = { r = r.copy(fontSize = ((r.fontSize ?: 20) + 2).coerceAtMost(60)) })
                 ChoiceRow("גלילה אוטומטית", listOf<Pair<Boolean?, String>>(null to "כרגיל", true to "פעילה", false to "כבויה"), r.autoScroll) {
                     r = r.copy(autoScroll = it)
                 }
@@ -150,18 +144,18 @@ private fun RuleDialog(
             }
         },
     )
-    if (pickPrayer) PrayerPicker(onDismiss = { pickPrayer = false }) { r = r.copy(prayerId = it); pickPrayer = false }
+    if (pickPrayer) PrayerPicker(settings, onDismiss = { pickPrayer = false }) { r = r.copy(prayerId = it); pickPrayer = false }
 }
 
 @Composable
-fun PrayerPicker(onDismiss: () -> Unit, onPick: (String) -> Unit) {
+fun PrayerPicker(settings: AppSettings, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("ביטול") } },
         title = { Text("בחירת תפילה") },
         text = {
             LazyColumn {
-                items(Prayers.all) { p ->
+                items(allPrayers(settings)) { p ->
                     Text(p.title, modifier = Modifier.fillMaxWidth().clickable { onPick(p.id) }.padding(vertical = 9.dp))
                 }
             }

@@ -46,6 +46,7 @@ fun displayJson(s: AppSettings, c: ReaderColors): JSONObject = JSONObject()
     .put("fontSize", s.fontSize)
     .put("lineHeight", s.lineHeight.toDouble())
     .put("fontFamily", s.fontFamily)
+    .put("fontUrl", if (s.fontFile.isNotBlank()) devFontUrl(s.fontFile) else "")
     .put("margin", s.margin)
     .put("speed", s.scrollSpeed)
     .put(
@@ -53,6 +54,13 @@ fun displayJson(s: AppSettings, c: ReaderColors): JSONObject = JSONObject()
             .put("bg", c.bg.css()).put("text", c.text.css()).put("instr", c.instr.css())
             .put("accent", c.accent.css()).put("subtle", c.accent.cssAlpha(0.14)).put("dark", c.dark),
     )
+
+const val DEVFONT_PREFIX = "https://appassets.androidplatform.net/devfont/"
+private const val B64 = android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+
+/** The file path travels base64-encoded so no slashes reach the URL path. */
+fun devFontUrl(path: String): String =
+    DEVFONT_PREFIX + android.util.Base64.encodeToString(path.toByteArray(), B64) + "." + path.substringAfterLast('.', "ttf")
 
 fun openJson(s: AppSettings, c: ReaderColors, prayer: Prayer, date: LocalDate, israel: Boolean, autoscroll: Boolean): JSONObject {
     val o = JSONObject()
@@ -62,7 +70,13 @@ fun openJson(s: AppSettings, c: ReaderColors, prayer: Prayer, date: LocalDate, i
         .put("date", date.toString())
         .put("autoscroll", autoscroll)
         .put("display", displayJson(s, c))
-    if (prayer.isService) o.put("service", prayer.engineId) else o.put("extra", prayer.engineId)
+    when {
+        prayer.isService -> o.put("service", prayer.engineId)
+        prayer.isCustom -> s.customPrayers.firstOrNull { it.id == prayer.engineId }?.let {
+            o.put("custom", JSONObject().put("title", it.title).put("text", it.text))
+        }
+        else -> o.put("extra", prayer.engineId)
+    }
     return o
 }
 
@@ -76,6 +90,7 @@ class ReaderBridge(private val listener: () -> Listener?) {
         fun onError(message: String)
         fun onTapCenter()
         fun onAutoscroll(on: Boolean)
+        fun onSection(anchor: String, label: String) {}
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -93,6 +108,7 @@ class ReaderBridge(private val listener: () -> Listener?) {
     @JavascriptInterface fun onError(message: String) { main.post { listener()?.onError(message) } }
     @JavascriptInterface fun onTapCenter() { main.post { listener()?.onTapCenter() } }
     @JavascriptInterface fun onAutoscroll(on: Boolean) { main.post { listener()?.onAutoscroll(on) } }
+    @JavascriptInterface fun onSection(anchor: String, label: String) { main.post { listener()?.onSection(anchor, label) } }
 }
 
 /**
@@ -112,12 +128,14 @@ class ReaderWeb(context: Context) {
         override fun onError(message: String) { listener?.onError(message) }
         override fun onTapCenter() { listener?.onTapCenter() }
         override fun onAutoscroll(on: Boolean) { listener?.onAutoscroll(on) }
+        override fun onSection(anchor: String, label: String) { listener?.onSection(anchor, label) }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     val view: WebView = WebView(context.applicationContext).apply {
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context.applicationContext))
+            .addPathHandler("/devfont/", DeviceFontHandler(context.applicationContext))
             .build()
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
@@ -163,6 +181,31 @@ class ReaderWeb(context: Context) {
     fun autoscroll(on: Boolean) = js("SiduriReader.autoscroll($on)")
     fun toggleAutoscroll() = js("SiduriReader.toggleAutoscroll()")
     fun setSpeed(level: Int) = js("SiduriReader.setSpeed($level)")
+    fun scrollLines(n: Int) = js("SiduriReader.scrollLines($n)")
+    fun heading(dir: Int) = js("SiduriReader.heading($dir)")
+    fun showSample(html: String) = js("SiduriReader.showSample(${JSONObject.quote(html)})")
 
     fun detach() { (view.parent as? ViewGroup)?.removeView(view) }
 }
+
+/**
+ * Serves a font file chosen by the user: one imported into the app's files, or a
+ * system font. Nothing outside those two folders is served.
+ */
+class DeviceFontHandler(private val context: Context) : WebViewAssetLoader.PathHandler {
+    override fun handle(path: String): WebResourceResponse? {
+        val encoded = path.substringAfterLast('/').substringBeforeLast('.')
+        val decoded = runCatching { String(android.util.Base64.decode(encoded, B64)) }.getOrNull() ?: return null
+        val f = java.io.File(decoded).canonicalFile
+        val allowed = listOf(java.io.File(context.filesDir, "fonts").canonicalPath, "/system/fonts", "/product/fonts")
+        if (allowed.none { f.path.startsWith("$it/") } || !f.isFile) return null
+        val mime = if (f.name.endsWith(".otf", true)) "font/otf" else "font/ttf"
+        return WebResourceResponse(mime, null, f.inputStream())
+    }
+}
+
+/** Sample text for the settings preview: heading, instruction, prayer lines with nikud and te'amim. */
+const val SAMPLE_HTML = """<h3 class="s-section" id="p0">ברכות השחר</h3>
+<div class="s-instruction"><div class="s-line">כשקם ממיטתו יאמר:</div></div>
+<div class="s-seg"><div class="s-line"><span class="s-firstword">בָּרוּךְ</span> אַתָּה יְהֹוָה אֱלֹהֵינוּ מֶלֶךְ הָעוֹלָם, אֲשֶׁר נָתַן לַשֶּׂכְוִי בִינָה לְהַבְחִין בֵּין יוֹם וּבֵין לָיְלָה.</div></div>
+<div class="s-seg"><div class="s-line"><span class="s-firstword">שְׁמַ֖ע</span> יִשְׂרָאֵ֑ל יְהֹוָ֥ה אֱלֹהֵ֖ינוּ יְהֹוָ֥ה ׀ אֶחָֽד׃</div></div>"""

@@ -52,6 +52,11 @@ function load() {
   // a full open() round trip
   await R.open({ service: 'mincha', nusach: 'sfard', date: '2026-12-16', display: { nikud: true } });
   console.log('content length after open:', w.document.getElementById('content').innerHTML.length);
+  // personal prayer
+  const c = await R._build({ custom: { title: 'שלי', text: '# פתיחה\n> לאמר בעמידה\nשורה א\nשורה ב\n\n# סיום\nשורה ג' } });
+  n++; if (c.nav.length !== 2 || !c.html.includes('s-instruction')) { fails++; console.log('FAIL custom', JSON.stringify(c)); }
+  // heading navigation API exists
+  n++; if (typeof R.heading !== 'function' || typeof R.showSample !== 'function') { fails++; console.log('FAIL api'); }
   console.log(`${n - fails}/${n} passed`);
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

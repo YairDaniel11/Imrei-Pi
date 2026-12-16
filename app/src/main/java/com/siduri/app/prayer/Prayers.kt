@@ -15,8 +15,20 @@ import java.util.Date
  */
 data class Prayer(val id: String, val title: String, val group: String) {
     val isService get() = id.startsWith("svc:")
+    val isCustom get() = id.startsWith("custom:")
     val engineId get() = id.substringAfter(':')
 }
+
+const val GROUP_CUSTOM = "תפילות אישיות"
+
+fun customPrayer(c: com.siduri.app.data.CustomPrayer) = Prayer("custom:${c.id}", c.title.ifBlank { "תפילה אישית" }, GROUP_CUSTOM)
+
+/** All prayers, including the user's own. */
+fun allPrayers(settings: AppSettings): List<Prayer> =
+    Prayers.services + settings.customPrayers.map { customPrayer(it) } + Prayers.extras
+
+fun findPrayer(settings: AppSettings, id: String): Prayer? =
+    Prayers.byId(id) ?: settings.customPrayers.firstOrNull { "custom:${it.id}" == id }?.let { customPrayer(it) }
 
 object Prayers {
     const val GROUP_DAILY = "תפילות היום"
@@ -80,7 +92,7 @@ data class DayModel(
     /** It is now Shabbat / Yom Tov (between candle lighting time and nightfall is decided by sunset). */
     val restDay: Boolean get() = isAssurBemelacha(dayDate, place.israel)
 
-    fun dateFor(prayer: Prayer): LocalDate = when (prayer.engineId) {
+    fun dateFor(prayer: Prayer): LocalDate = when (if (prayer.isService) prayer.engineId else "") {
         "maariv", "omer" -> nightDate
         "mincha" -> civilToday   // a late מנחה after sunset is still today's
         else -> dayDate
@@ -126,7 +138,14 @@ fun isAssurBemelacha(date: LocalDate, israel: Boolean): Boolean =
  */
 fun orderedPrayers(settings: AppSettings, day: DayModel): List<Prayer> {
     if (day.restDay) return emptyList()
-    return allOrdered(settings, day).filterNot { day.isForbidden(it) }
+    val auto = allOrdered(settings, day).filterNot { day.isForbidden(it) }
+    if (settings.homeOrder.isEmpty() && settings.homeHidden.isEmpty()) return auto
+    val current = auto.firstOrNull()
+    val rank = settings.homeOrder.withIndex().associate { (i, id) -> id to i }
+    val ordered = if (settings.homeOrder.isEmpty()) auto
+    else auto.withIndex().sortedWith(compareBy({ rank[it.value.id] ?: Int.MAX_VALUE }, { it.index })).map { it.value }
+    val visible = ordered.filter { it.id !in settings.homeHidden || (settings.currentFirst && it == current) }
+    return if (settings.currentFirst && current != null && current in visible) listOf(current) + (visible - current) else visible
 }
 
 private fun allOrdered(settings: AppSettings, day: DayModel): List<Prayer> {
@@ -143,7 +162,8 @@ private fun allOrdered(settings: AppSettings, day: DayModel): List<Prayer> {
     if (settings.nusach == "ashkenaz" && isSlichotDay(day.dayDate, day.place.israel)) {
         main.add(if (day.current == "svc:mincha") main.size else 0, Prayers.byId("svc:slichot")!!)
     }
-    return main + seasonalExtras(day) + Prayers.extras.filterNot { it in seasonalExtras(day) }
+    val custom = settings.customPrayers.map { customPrayer(it) }
+    return main + custom + seasonalExtras(day) + Prayers.extras.filterNot { it in seasonalExtras(day) }
 }
 
 fun isOmerTonight(day: DayModel): Boolean =

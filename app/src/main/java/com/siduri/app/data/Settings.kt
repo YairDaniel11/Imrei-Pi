@@ -33,8 +33,14 @@ data class AppSettings(
     val teamim: Boolean = true,
     val divineName: String = "yy",         // yy | yedovid | hashem | source
     val margin: Int = 6,
+    val fontFile: String = "",            // a font file from the device (absolute path); overrides fontFamily
     val keepScreenOn: Boolean = true,
+    val fullScreen: Boolean = true,
+    val dynamicColor: Boolean = false,     // Material You colors (Android 12+)
+    // מקשים
     val volumeKeysPage: Boolean = true,
+    val keyScrollLines: Int = 3,           // lines per D-pad up/down press
+    val digitSpeedKeys: Boolean = true,    // 1-9 = autoscroll speed, 0 = stop
     // תוכן
     val nusach: String = "edot_mizrach",   // edot_mizrach | sfard | ashkenaz
     val withMinyan: Boolean = true,
@@ -49,7 +55,21 @@ data class AppSettings(
     // תזכורות ופתיחה אוטומטית
     val reminders: List<Reminder> = Reminder.defaults(),
     val rules: List<AutoRule> = emptyList(),
+    // תפריט ראשי
+    val homeOrder: List<String> = emptyList(),   // prayer ids; empty = automatic order
+    val homeHidden: Set<String> = emptySet(),
+    val currentFirst: Boolean = true,
+    val customPrayers: List<CustomPrayer> = emptyList(),
 )
+
+/** A prayer the user typed in. "# " lines are headings, "> " lines are instructions. */
+data class CustomPrayer(val id: String, val title: String, val text: String) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("text", text)
+
+    companion object {
+        fun fromJson(o: JSONObject) = CustomPrayer(o.getString("id"), o.optString("title"), o.optString("text"))
+    }
+}
 
 data class Reminder(
     val id: String,
@@ -137,6 +157,15 @@ object Keys {
     val margin = intPreferencesKey("margin")
     val keepScreenOn = booleanPreferencesKey("keepScreenOn")
     val volumeKeysPage = booleanPreferencesKey("volumeKeysPage")
+    val fontFile = stringPreferencesKey("fontFile")
+    val fullScreen = booleanPreferencesKey("fullScreen")
+    val dynamicColor = booleanPreferencesKey("dynamicColor")
+    val keyScrollLines = intPreferencesKey("keyScrollLines")
+    val digitSpeedKeys = booleanPreferencesKey("digitSpeedKeys")
+    val homeOrder = stringPreferencesKey("homeOrder")
+    val homeHidden = stringPreferencesKey("homeHidden")
+    val currentFirst = booleanPreferencesKey("currentFirst")
+    val customPrayers = stringPreferencesKey("customPrayers")
     val nusach = stringPreferencesKey("nusach")
     val withMinyan = booleanPreferencesKey("withMinyan")
     val autoScroll = booleanPreferencesKey("autoScroll")
@@ -166,6 +195,18 @@ private fun Preferences.toSettings(): AppSettings {
         margin = this[Keys.margin] ?: d.margin,
         keepScreenOn = this[Keys.keepScreenOn] ?: d.keepScreenOn,
         volumeKeysPage = this[Keys.volumeKeysPage] ?: d.volumeKeysPage,
+        fontFile = this[Keys.fontFile] ?: d.fontFile,
+        fullScreen = this[Keys.fullScreen] ?: d.fullScreen,
+        dynamicColor = this[Keys.dynamicColor] ?: d.dynamicColor,
+        keyScrollLines = this[Keys.keyScrollLines] ?: d.keyScrollLines,
+        digitSpeedKeys = this[Keys.digitSpeedKeys] ?: d.digitSpeedKeys,
+        homeOrder = this[Keys.homeOrder]?.let { strList(it) } ?: d.homeOrder,
+        homeHidden = this[Keys.homeHidden]?.let { strList(it).toSet() } ?: d.homeHidden,
+        currentFirst = this[Keys.currentFirst] ?: d.currentFirst,
+        customPrayers = this[Keys.customPrayers]?.let { s ->
+            runCatching { JSONArray(s).let { a -> (0 until a.length()).map { CustomPrayer.fromJson(a.getJSONObject(it)) } } }
+                .getOrNull()
+        } ?: d.customPrayers,
         nusach = this[Keys.nusach] ?: d.nusach,
         withMinyan = this[Keys.withMinyan] ?: d.withMinyan,
         autoScroll = this[Keys.autoScroll] ?: d.autoScroll,
@@ -185,6 +226,9 @@ private fun Preferences.toSettings(): AppSettings {
         } ?: d.rules,
     )
 }
+
+private fun strList(s: String): List<String> =
+    runCatching { JSONArray(s).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
 
 class SettingsRepo(private val context: Context) {
     val flow: Flow<AppSettings> = context.dataStore.data.map { it.toSettings() }
@@ -210,6 +254,15 @@ class SettingsRepo(private val context: Context) {
             p[Keys.margin] = s.margin
             p[Keys.keepScreenOn] = s.keepScreenOn
             p[Keys.volumeKeysPage] = s.volumeKeysPage
+            p[Keys.fontFile] = s.fontFile
+            p[Keys.fullScreen] = s.fullScreen
+            p[Keys.dynamicColor] = s.dynamicColor
+            p[Keys.keyScrollLines] = s.keyScrollLines
+            p[Keys.digitSpeedKeys] = s.digitSpeedKeys
+            p[Keys.homeOrder] = JSONArray(s.homeOrder).toString()
+            p[Keys.homeHidden] = JSONArray(s.homeHidden.toList()).toString()
+            p[Keys.currentFirst] = s.currentFirst
+            p[Keys.customPrayers] = JSONArray(s.customPrayers.map { it.toJson() }).toString()
             p[Keys.nusach] = s.nusach
             p[Keys.withMinyan] = s.withMinyan
             p[Keys.autoScroll] = s.autoScroll

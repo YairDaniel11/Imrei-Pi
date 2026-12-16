@@ -102,3 +102,25 @@ class LogicTest {
         assertEquals(r, AutoRule.fromJson(r.toJson()))
     }
 }
+
+class MenuOrderTest {
+    private fun at(h: Int): java.util.Date =
+        java.util.Date.from(java.time.ZonedDateTime.of(2026, 12, 16, h, 0, 0, 0, java.time.ZoneId.of("Asia/Jerusalem")).toInstant())
+
+    @org.junit.Test fun customOrderHiddenAndCurrentFirst() {
+        val s = com.siduri.app.data.AppSettings(
+            homeOrder = listOf("extra:birkat_hamazon", "svc:maariv", "svc:shacharit"),
+            homeHidden = setOf("svc:mincha"),
+            customPrayers = listOf(com.siduri.app.data.CustomPrayer("c1", "תפילה שלי", "# א\nטקסט")),
+        )
+        val day = com.siduri.app.prayer.DayModel.compute(s, at(8))
+        val ids = com.siduri.app.prayer.orderedPrayers(s, day).map { it.id }
+        // current (shacharit) first, then the custom order, mincha hidden, custom prayer present
+        org.junit.Assert.assertEquals(listOf("svc:shacharit", "extra:birkat_hamazon", "svc:maariv"), ids.take(3))
+        org.junit.Assert.assertFalse("svc:mincha" in ids)
+        org.junit.Assert.assertTrue("custom:c1" in ids)
+        // without "current first" the saved order wins
+        val ids2 = com.siduri.app.prayer.orderedPrayers(s.copy(currentFirst = false), day).map { it.id }
+        org.junit.Assert.assertEquals("extra:birkat_hamazon", ids2.first())
+    }
+}

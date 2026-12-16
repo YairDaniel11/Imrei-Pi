@@ -1,25 +1,28 @@
 package com.siduri.app.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +52,18 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+fun prayerIcon(p: Prayer): ImageVector = when {
+    p.id == "svc:shacharit" -> Icons.Filled.WbSunny
+    p.id == "svc:mincha" -> Icons.Filled.WbTwilight
+    p.id == "svc:maariv" -> Icons.Filled.NightsStay
+    p.id == "svc:omer" -> Icons.Filled.AutoAwesome
+    p.id == "svc:slichot" -> Icons.Filled.Bedtime
+    p.isCustom -> Icons.Filled.Edit
+    p.id == "extra:hadlakat_ner_chanukah" -> Icons.Filled.LocalFireDepartment
+    p.group == "ברכות הנהנין" -> Icons.Outlined.Restaurant
+    else -> Icons.AutoMirrored.Filled.MenuBook
+}
+
 @Composable
 fun HomeScreen(
     settings: AppSettings,
@@ -58,45 +74,45 @@ fun HomeScreen(
     var now by remember { mutableStateOf(Date()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = Date() } }
     val day = remember(settings, now.time / 60_000) { DayModel.compute(settings, now) }
-    val prayers = remember(day, settings.nusach) { orderedPrayers(settings, day) }
+    val prayers = remember(day, settings) { orderedPrayers(settings, day) }
     val next = remember(day, now.time / 60_000) { nextZman(day, now) }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
-            // Compact header: Hebrew date, day info, next zman, two actions.
-            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(day.hebrewDate, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val sub = listOfNotNull(day.dayInfo.takeIf { it.isNotBlank() }, next).joinToString(" · ")
-                    if (sub.isNotBlank()) {
-                        Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
+    ScreenScaffold(
+        title = day.hebrewDate,
+        onBack = null,
+        actions = {
+            IconButton(onClick = onZmanim) { Icon(Icons.Filled.Schedule, contentDescription = "זמני היום") }
+            IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "הגדרות") }
+        },
+        top = {
+            val sub = listOfNotNull(day.dayInfo.takeIf { it.isNotBlank() }, next).joinToString(" · ")
+            if (sub.isNotBlank()) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp))
                 }
-                IconButton(onClick = onZmanim) { Icon(Icons.Filled.DateRange, contentDescription = "זמני היום") }
-                IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "הגדרות") }
             }
-            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                if (prayers.isEmpty()) {
-                    item { RestDayCard(day) }
-                    return@LazyColumn
+        },
+    ) {
+        if (prayers.isEmpty()) {
+            item { RestDayCard(day) }
+            return@ScreenScaffold
+        }
+        item(key = "now") { CurrentCard(prayers.first(), onOpen) }
+        // the rest, in cards per group (consecutive items of the same group share a card)
+        val rest = prayers.drop(1)
+        var start = 0
+        while (start < rest.size) {
+            var end = start
+            while (end + 1 < rest.size && rest[end + 1].group == rest[start].group) end++
+            val chunk = rest.subList(start, end + 1)
+            group(chunk.first().group, key = "g$start") {
+                chunk.forEachIndexed { i, p ->
+                    if (i > 0) Divider()
+                    PrayerRow(p, onOpen)
                 }
-                item {
-                    val first = prayers.first()
-                    CurrentCard(first, onOpen)
-                }
-                var lastGroup = ""
-                val rest = prayers.drop(1)
-                rest.forEachIndexed { i, p ->
-                    if (p.group != lastGroup && (i == 0 || p.group != rest[i - 1].group)) {
-                        val g = p.group
-                        item(key = "h_$g$i") { GroupHeader(g) }
-                    }
-                    lastGroup = p.group
-                    item(key = p.id) { PrayerRow(p, onOpen) }
-                }
-                item { Spacer(Modifier.heightIn(min = 16.dp)) }
             }
+            start = end + 1
         }
     }
 }
@@ -106,51 +122,46 @@ private fun CurrentCard(p: Prayer, onOpen: (Prayer) -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).clickable { onOpen(p) },
+        shape = RoundedCornerShape(20.dp),
+        tonalElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onOpen(p) },
     ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary) {
+                Icon(prayerIcon(p), null, modifier = Modifier.padding(10.dp).size(26.dp))
+            }
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("עכשיו", style = MaterialTheme.typography.labelSmall)
+                Text("עכשיו", style = MaterialTheme.typography.labelMedium)
                 Text(p.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
-            Text("◂", style = MaterialTheme.typography.titleLarge)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null)
         }
     }
 }
 
 @Composable
 private fun RestDayCard(day: DayModel) {
-    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(if (day.dayDate.dayOfWeek == java.time.DayOfWeek.SATURDAY) "שבת שלום" else "חג שמח", style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold)
-        Text("בשבת ויום טוב האפליקציה אינה מציגה תפילות.", style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (day.dayDate.dayOfWeek == java.time.DayOfWeek.SATURDAY) "שבת שלום" else "חג שמח",
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("בשבת ויום טוב האפליקציה אינה מציגה תפילות.", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        }
     }
 }
 
 @Composable
-private fun GroupHeader(title: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 12.dp, vertical = 3.dp),
-    )
-}
-
-@Composable
 private fun PrayerRow(p: Prayer, onOpen: (Prayer) -> Unit) {
-    Column {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { onOpen(p) }.padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(p.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(4.dp))
-        }
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.surfaceVariant)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 46.dp).clickable { onOpen(p) }.padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(prayerIcon(p), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(p.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

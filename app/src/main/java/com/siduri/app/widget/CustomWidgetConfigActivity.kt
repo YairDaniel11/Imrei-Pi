@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.lifecycle.lifecycleScope
-import com.siduri.app.prayer.Prayers
 import com.siduri.app.ui.Divider
 import com.siduri.app.ui.SiduriTheme
 import kotlinx.coroutines.launch
@@ -35,13 +34,14 @@ class CustomWidgetConfigActivity : ComponentActivity() {
         setResult(RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
 
+        val settings = com.siduri.app.data.SettingsRepo(this).getBlocking()
         setContent {
             SiduriTheme("system") {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(Modifier.systemBarsPadding()) {
                         Text("איזו תפילה יפתח הווידג'ט?", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(12.dp))
                         LazyColumn {
-                            items(Prayers.all) { p ->
+                            items(com.siduri.app.prayer.allPrayers(settings)) { p ->
                                 Text(p.title, modifier = Modifier.fillMaxWidth().clickable { pick(widgetId, p.id) }.padding(horizontal = 14.dp, vertical = 11.dp))
                                 Divider()
                             }

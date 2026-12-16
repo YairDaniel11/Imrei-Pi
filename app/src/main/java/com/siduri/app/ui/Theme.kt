@@ -24,6 +24,11 @@ private val Light = lightColorScheme(
     surface = Color(0xFFFFFBF5),
     surfaceVariant = Color(0xFFF1E6D6),
     onSurfaceVariant = Color(0xFF4F4539),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFFBF3E8),
+    surfaceContainer = Color(0xFFF6EDE0),
+    surfaceContainerHigh = Color(0xFFF0E6D8),
+    outlineVariant = Color(0xFFD9CBB8),
 )
 
 private val Dark = darkColorScheme(
@@ -36,6 +41,11 @@ private val Dark = darkColorScheme(
     surface = Color(0xFF000000),
     surfaceVariant = Color(0xFF221E18),
     onSurfaceVariant = Color(0xFFD3C4B4),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF12100D),
+    surfaceContainer = Color(0xFF1A1713),
+    surfaceContainerHigh = Color(0xFF24201A),
+    outlineVariant = Color(0xFF3D362C),
 )
 
 /** Slightly tighter type than the Material defaults, for 2.8" screens. */
@@ -57,8 +67,17 @@ fun isDark(theme: String): Boolean = when (theme) {
 }
 
 @Composable
-fun SiduriTheme(theme: String, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isDark(theme)) Dark else Light, typography = Compact) {
+fun SiduriTheme(theme: String, dynamic: Boolean = false, content: @Composable () -> Unit) {
+    val dark = isDark(theme)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scheme = when {
+        dynamic && android.os.Build.VERSION.SDK_INT >= 31 ->
+            if (dark) androidx.compose.material3.dynamicDarkColorScheme(ctx).copy(background = Color.Black, surface = Color.Black)
+            else androidx.compose.material3.dynamicLightColorScheme(ctx)
+        dark -> Dark
+        else -> Light
+    }
+    MaterialTheme(colorScheme = scheme, typography = Compact) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, content = content)
     }
 }

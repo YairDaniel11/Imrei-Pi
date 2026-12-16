@@ -4,36 +4,70 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.location.Location
 import android.location.LocationManager
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.FontDownload
+import androidx.compose.material.icons.filled.FormatLineSpacing
+import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import com.siduri.app.data.AppSettings
@@ -43,15 +77,8 @@ import com.siduri.app.widget.Widgets
 import com.siduri.app.zmanim.Cities
 import com.siduri.app.zmanim.Place
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.TimeZone
-
-val FONTS = listOf(
-    "Frank Ruhl Libre" to "פרנק רוהל",
-    "David Libre" to "דוד",
-    "Noto Serif Hebrew" to "נוטו סריף",
-    "Noto Sans Hebrew" to "נוטו (ללא תגיות)",
-    "" to "גופן המערכת",
-)
 
 val TEXT_COLORS = listOf(
     0xFF000000.toInt(), 0xFF1B1B1B.toInt(), 0xFF3B2A14.toInt(), 0xFF0D2A4A.toInt(),
@@ -62,6 +89,12 @@ val INSTR_COLORS = listOf(
     0xFF2E7D32.toInt(), 0xFF757575.toInt(), 0xFFB3A48A.toInt(), 0xFF7FB3D5.toInt(),
 )
 
+fun fontLabel(s: AppSettings): String = when {
+    s.fontFile.isNotBlank() -> File(s.fontFile).nameWithoutExtension
+    s.fontFamily.isBlank() -> "גופן המערכת"
+    else -> BUNDLED_FONTS.firstOrNull { it.family == s.fontFamily }?.label ?: s.fontFamily
+}
+
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -69,6 +102,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onRules: () -> Unit,
     onZmanim: () -> Unit,
+    onHomeOrder: () -> Unit,
+    onCustom: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -79,81 +114,142 @@ fun SettingsScreen(
     }
     var cityDialog by remember { mutableStateOf(false) }
     var fontDialog by remember { mutableStateOf(false) }
+    var showPreview by rememberSaveable { mutableStateOf(true) }
 
     val locPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) locate(context) { loc -> save { it.withLocation(loc) }; scope.launch { Scheduler.rescheduleAll(context) } }
         else Toast.makeText(context, "אין הרשאת מיקום", Toast.LENGTH_SHORT).show()
     }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column {
-            TopBar("הגדרות", onBack)
-            Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-                SectionHeader("תצוגה")
-                ChoiceRow("ערכת נושא", listOf("system" to "מערכת", "light" to "בהיר", "dark" to "כהה"), s.theme) { v -> save { it.copy(theme = v) } }
-                StepperRow("גודל גופן", "${s.fontSize}",
-                    { save { it.copy(fontSize = (it.fontSize - 1).coerceAtLeast(12)) } },
-                    { save { it.copy(fontSize = (it.fontSize + 1).coerceAtMost(60)) } })
-                LinkRow("גופן", FONTS.firstOrNull { it.first == s.fontFamily }?.second ?: s.fontFamily) { fontDialog = true }
-                ColorRow("צבע הטקסט", TEXT_COLORS, s.textColor) { v -> save { it.copy(textColor = v) } }
-                ColorRow("צבע הנחיות והערות", INSTR_COLORS, s.instrColor) { v -> save { it.copy(instrColor = v) } }
-                StepperRow("ריווח שורות", String.format("%.1f", s.lineHeight),
-                    { save { it.copy(lineHeight = ((it.lineHeight - 0.1f) * 10).toInt().coerceAtLeast(10) / 10f) } },
-                    { save { it.copy(lineHeight = ((it.lineHeight + 0.1f) * 10 + 0.5f).toInt().coerceAtMost(30) / 10f) } })
-                StepperRow("שוליים", "${s.margin}",
-                    { save { it.copy(margin = (it.margin - 2).coerceAtLeast(0)) } },
-                    { save { it.copy(margin = (it.margin + 2).coerceAtMost(40)) } })
-                ChoiceRow("יישור", listOf("right" to "לימין", "justify" to "לשני הצדדים"), s.align) { v -> save { it.copy(align = v) } }
-                SwitchRow("ניקוד", s.nikud) { v -> save { it.copy(nikud = v) } }
-                SwitchRow("טעמי המקרא", s.teamim && s.nikud, sub = "בפסוקים שיש בהם טעמים") { v -> save { it.copy(teamim = v) } }
-                ChoiceRow("הצגת שם ה׳", listOf("yy" to "יְיָ", "yedovid" to "יְדֹוָד", "hashem" to "ה׳", "source" to "ככתוב"), s.divineName) { v ->
-                    save { it.copy(divineName = v) }
-                }
-                SwitchRow("השארת המסך דלוק בזמן תפילה", s.keepScreenOn) { v -> save { it.copy(keepScreenOn = v) } }
-                SwitchRow("דפדוף במקשי עוצמת הקול", s.volumeKeysPage) { v -> save { it.copy(volumeKeysPage = v) } }
-
-                SectionHeader("תוכן")
-                ChoiceRow("נוסח", listOf("ashkenaz" to "אשכנז", "sfard" to "ספרד", "edot_mizrach" to "עדות המזרח"), s.nusach) { v ->
-                    save { it.copy(nusach = v) }
-                }
-                ChoiceRow("תפילה", listOf(true to "עם מניין", false to "ביחידות"), s.withMinyan) { v -> save { it.copy(withMinyan = v) } }
-                SwitchRow("גלילה אוטומטית בפתיחת תפילה", s.autoScroll) { v -> save { it.copy(autoScroll = v) } }
-                StepperRow("מהירות גלילה", "${s.scrollSpeed}",
-                    { save { it.copy(scrollSpeed = (it.scrollSpeed - 1).coerceAtLeast(1)) } },
-                    { save { it.copy(scrollSpeed = (it.scrollSpeed + 1).coerceAtMost(10)) } })
-
-                SectionHeader("מיקום וזמנים")
-                LinkRow("עיר", Place.from(s).name) { cityDialog = true }
-                LinkRow("מיקום נוכחי (GPS)", "לחישוב זמנים מדויק לפי המכשיר") {
-                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                        locate(context) { loc -> save { it.withLocation(loc) }; scope.launch { Scheduler.rescheduleAll(context) } }
-                    } else locPermission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                }
-                LinkRow("זמני היום ותזכורות", null, onZmanim)
-                LinkRow("פתיחה אוטומטית לפי זמנים", "${s.rules.count { it.enabled }} כללים פעילים", onRules)
-
-                SectionHeader("אודות")
-                Text(
-                    "טקסטי התפילה והמנוע ההלכתי: siduron_plugin (Y-PLONI) המבוסס על smart-siddur ו-@hebcal/core. " +
-                        "זמני היום: KosherJava Zmanim (LGPL). גופנים: רישיון OFL.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(12.dp),
-                )
+    ScreenScaffold(
+        title = "הגדרות",
+        onBack = onBack,
+        actions = {
+            IconButton(onClick = { showPreview = !showPreview }) {
+                Icon(if (showPreview) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = "תצוגה מקדימה")
             }
+        },
+        top = { if (showPreview) PreviewBox(s) },
+    ) {
+        group("תצוגה") {
+            ChoiceRow("ערכת נושא", listOf("system" to "מערכת", "light" to "בהיר", "dark" to "כהה"), s.theme, Icons.Filled.Brightness6) { v ->
+                save { it.copy(theme = v) }
+            }
+            Divider()
+            StepperRow("גודל גופן", "${s.fontSize}", icon = Icons.Filled.FormatSize,
+                onMinus = { save { it.copy(fontSize = (it.fontSize - 1).coerceAtLeast(12)) } },
+                onPlus = { save { it.copy(fontSize = (it.fontSize + 1).coerceAtMost(60)) } })
+            Divider()
+            LinkRow("גופן", fontLabel(s), Icons.Filled.FontDownload) { fontDialog = true }
+            Divider()
+            ColorRow("צבע הטקסט", TEXT_COLORS, s.textColor, Icons.Filled.Palette) { v -> save { it.copy(textColor = v) } }
+            Divider()
+            ColorRow("צבע הנחיות והערות", INSTR_COLORS, s.instrColor, Icons.Filled.ColorLens) { v -> save { it.copy(instrColor = v) } }
+            Divider()
+            StepperRow("ריווח שורות", String.format("%.1f", s.lineHeight), icon = Icons.Filled.FormatLineSpacing,
+                onMinus = { save { it.copy(lineHeight = ((it.lineHeight * 10 + 0.5f).toInt() - 1).coerceAtLeast(10) / 10f) } },
+                onPlus = { save { it.copy(lineHeight = ((it.lineHeight * 10 + 0.5f).toInt() + 1).coerceAtMost(30) / 10f) } })
+            Divider()
+            StepperRow("שוליים", "${s.margin}",
+                onMinus = { save { it.copy(margin = (it.margin - 2).coerceAtLeast(0)) } },
+                onPlus = { save { it.copy(margin = (it.margin + 2).coerceAtMost(40)) } })
+            Divider()
+            ChoiceRow("יישור", listOf("right" to "לימין", "justify" to "לשני הצדדים"), s.align, Icons.AutoMirrored.Filled.FormatAlignRight) { v ->
+                save { it.copy(align = v) }
+            }
+            Divider()
+            SwitchRow("ניקוד", s.nikud) { v -> save { it.copy(nikud = v) } }
+            Divider()
+            SwitchRow("טעמי המקרא", s.teamim && s.nikud, sub = "בפסוקים שיש בהם טעמים") { v -> save { it.copy(teamim = v) } }
+            Divider()
+            ChoiceRow("הצגת שם ה׳", listOf("yy" to "יְיָ", "yedovid" to "יְדֹוָד", "hashem" to "ה׳", "source" to "ככתוב"), s.divineName) { v ->
+                save { it.copy(divineName = v) }
+            }
+            Divider()
+            SwitchRow("מסך מלא בתפילה", s.fullScreen, sub = "הסתרת שורת המצב והניווט", icon = Icons.Filled.Fullscreen) { v ->
+                save { it.copy(fullScreen = v) }
+            }
+            Divider()
+            SwitchRow("השארת המסך דלוק בתפילה", s.keepScreenOn, icon = Icons.Filled.LightMode) { v -> save { it.copy(keepScreenOn = v) } }
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                Divider()
+                SwitchRow("צבעי מערכת (Material You)", s.dynamicColor, sub = "צבעי התפריטים לפי הטפט") { v -> save { it.copy(dynamicColor = v) } }
+            }
+        }
+
+        group("תוכן") {
+            ChoiceRow("נוסח", listOf("ashkenaz" to "אשכנז", "sfard" to "ספרד", "edot_mizrach" to "עדות המזרח"), s.nusach) { v ->
+                save { it.copy(nusach = v) }
+            }
+            Divider()
+            ChoiceRow("תפילה", listOf(true to "עם מניין", false to "ביחידות"), s.withMinyan) { v -> save { it.copy(withMinyan = v) } }
+            Divider()
+            SwitchRow("גלילה אוטומטית בפתיחת תפילה", s.autoScroll) { v -> save { it.copy(autoScroll = v) } }
+            Divider()
+            StepperRow("מהירות גלילה", "${s.scrollSpeed}", icon = Icons.Filled.Speed,
+                onMinus = { save { it.copy(scrollSpeed = (it.scrollSpeed - 1).coerceAtLeast(1)) } },
+                onPlus = { save { it.copy(scrollSpeed = (it.scrollSpeed + 1).coerceAtMost(10)) } })
+        }
+
+        group("תפריט ראשי") {
+            LinkRow("סדר התפילות בתפריט", if (s.homeOrder.isEmpty() && s.homeHidden.isEmpty()) "אוטומטי" else "מותאם אישית",
+                Icons.AutoMirrored.Filled.Sort, onHomeOrder)
+            Divider()
+            LinkRow("תפילות אישיות", "${s.customPrayers.size} תפילות", Icons.Filled.EditNote, onCustom)
+        }
+
+        group("מקשים") {
+            SwitchRow("דפדוף במקשי עוצמת הקול", s.volumeKeysPage, icon = Icons.AutoMirrored.Filled.VolumeUp) { v ->
+                save { it.copy(volumeKeysPage = v) }
+            }
+            Divider()
+            StepperRow("שורות בכל לחיצה", "${s.keyScrollLines}", sub = "חץ למעלה/למטה", icon = Icons.Filled.SwapVert,
+                onMinus = { save { it.copy(keyScrollLines = (it.keyScrollLines - 1).coerceAtLeast(1)) } },
+                onPlus = { save { it.copy(keyScrollLines = (it.keyScrollLines + 1).coerceAtMost(30)) } })
+            Divider()
+            SwitchRow("מקשי המספרים לגלילה", s.digitSpeedKeys, sub = "1–9 מפעיל גלילה במהירות זו, 0 עוצר", icon = Icons.Filled.Keyboard) { v ->
+                save { it.copy(digitSpeedKeys = v) }
+            }
+            Divider()
+            KeyHelp(s)
+        }
+
+        group("מיקום וזמנים") {
+            LinkRow("עיר", Place.from(s).name, Icons.Filled.LocationOn) { cityDialog = true }
+            Divider()
+            LinkRow("מיקום נוכחי (GPS)", "לחישוב זמנים מדויק לפי המכשיר", Icons.Filled.MyLocation) {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    locate(context) { loc -> save { it.withLocation(loc) }; scope.launch { Scheduler.rescheduleAll(context) } }
+                } else locPermission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
+            Divider()
+            LinkRow("זמני היום ותזכורות", null, Icons.Filled.Schedule, onZmanim)
+            Divider()
+            LinkRow("פתיחה אוטומטית לפי זמנים", "${s.rules.count { it.enabled }} כללים פעילים", Icons.Filled.Timer, onRules)
+        }
+
+        group("אודות") {
+            Text(
+                "טקסטי התפילה והמנוע ההלכתי: siduron_plugin (Y-PLONI) המבוסס על smart-siddur ו-@hebcal/core. " +
+                    "זמני היום: KosherJava Zmanim (LGPL). גופנים: Google Fonts (OFL) ו-Culmus (GPL).",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(12.dp),
+            )
         }
     }
 
     if (cityDialog) {
         AlertDialog(
             onDismissRequest = { cityDialog = false },
-            confirmButton = { TextButton(onClick = { cityDialog = false }) { Text("סגור") } },
+            confirmButton = { TextButton(onClick = { cityDialog = false }) { Text("סגירה") } },
             title = { Text("בחירת עיר") },
             text = {
                 LazyColumn {
                     items(Cities.all) { c ->
                         Text(
                             c.name + if (c.id == s.cityId) "  ✓" else "",
+                            fontWeight = if (c.id == s.cityId) FontWeight.Bold else FontWeight.Normal,
                             modifier = Modifier.fillMaxWidth().clickable {
                                 save { it.copy(cityId = c.id) }
                                 scope.launch { Scheduler.rescheduleAll(context) }
@@ -166,26 +262,169 @@ fun SettingsScreen(
         )
     }
     if (fontDialog) {
-        AlertDialog(
-            onDismissRequest = { fontDialog = false },
-            confirmButton = { TextButton(onClick = { fontDialog = false }) { Text("סגור") } },
-            title = { Text("גופן") },
-            text = {
-                Column {
-                    FONTS.forEach { (id, name) ->
-                        Text(
-                            name + if (id == s.fontFamily) "  ✓" else "",
-                            fontFamily = if (id.isEmpty()) FontFamily.Default else FontFamily.Serif,
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                save { it.copy(fontFamily = id) }; fontDialog = false
-                            }.padding(vertical = 10.dp),
-                        )
-                    }
-                }
-            },
+        FontPicker(
+            settings = s,
+            onDismiss = { fontDialog = false },
+            onPickFamily = { fam -> save { it.copy(fontFamily = fam, fontFile = "") }; fontDialog = false },
+            onPickFile = { path -> save { it.copy(fontFile = path) }; fontDialog = false },
         )
     }
 }
+
+/** What each key does in the prayer screen, so the D-pad behaviour is visible. */
+@Composable
+private fun KeyHelp(s: AppSettings) {
+    val lines = buildList {
+        add("◀ ▶  (חצים לצדדים): דף הבא / קודם")
+        add("▲ ▼  (חצים למעלה/למטה): ${s.keyScrollLines} שורות")
+        add("אישור / תפריט: סרגל הכלים")
+        add("✱: הפעלה/עצירה של גלילה אוטומטית")
+        add("#: כותרת הבאה · לחיצה ארוכה: כותרת קודמת")
+        if (s.digitSpeedKeys) add("1–9: גלילה במהירות המספר · 0: עצירה")
+        else add("2/8: כותרת קודמת/הבאה · 4/6: דף הבא/קודם")
+        if (s.volumeKeysPage) add("עוצמת קול: דף הבא / קודם")
+        add("במסך מגע: הקשה למעלה/למטה מדפדפת, באמצע פותחת את הסרגל")
+    }
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+/** Live preview of the reader with the current display settings. */
+@Composable
+private fun PreviewBox(s: AppSettings) {
+    val context = LocalContext.current
+    val web = remember { ReaderWeb(context) }
+    DisposableEffect(Unit) { onDispose { web.detach(); web.view.destroy() } }
+    val colors = readerColors(s, isDark(s.theme))
+    LaunchedEffect(s, colors) {
+        web.view.setBackgroundColor(colors.bg)
+        web.setDisplay(displayJson(s, colors))
+        web.showSample(SAMPLE_HTML)
+    }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Box(Modifier.padding(horizontal = 8.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp))) {
+            AndroidView(factory = { web.detach(); web.view }, modifier = Modifier.fillMaxWidth().height(130.dp))
+        }
+    }
+}
+
+private val typefaceCache = HashMap<String, FontFamily>()
+
+private fun assetFont(context: Context, file: String): FontFamily = typefaceCache.getOrPut(file) {
+    runCatching { FontFamily(Typeface.createFromAsset(context.assets, "siddur/fonts/$file")) }.getOrDefault(FontFamily.Serif)
+}
+
+private fun fileFont(path: String): FontFamily = typefaceCache.getOrPut(path) {
+    runCatching { FontFamily(Typeface.createFromFile(path)) }.getOrDefault(FontFamily.Default)
+}
+
+private fun systemFonts(): List<File> =
+    listOf(File("/system/fonts"), File("/product/fonts"))
+        .flatMap { it.listFiles()?.toList() ?: emptyList() }
+        .filter { it.isFile && (it.name.endsWith(".ttf", true) || it.name.endsWith(".otf", true)) }
+        // Hebrew fonts first
+        .sortedWith(compareBy({ !it.name.contains("Hebrew", true) && !it.name.contains("Heb", true) }, { it.name }))
+
+@Composable
+private fun FontPicker(
+    settings: AppSettings,
+    onDismiss: () -> Unit,
+    onPickFamily: (String) -> Unit,
+    onPickFile: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    var tab by remember { mutableStateOf(0) }
+    val imported = remember { File(context.filesDir, "fonts").listFiles()?.sortedBy { it.name } ?: emptyList() }
+    val system = remember { systemFonts() }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val f = importFont(context, uri)
+            if (f != null) onPickFile(f.path) else Toast.makeText(context, "לא ניתן לטעון את הקובץ", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val sample = "שָׁלוֹם עֲלֵיכֶם"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("סגירה") } },
+        title = {
+            Row {
+                Chip("מובנים", tab == 0) { tab = 0 }
+                Box(Modifier.padding(4.dp))
+                Chip("מהמכשיר", tab == 1) { tab = 1 }
+            }
+        },
+        text = {
+            LazyColumn {
+                if (tab == 0) {
+                    item {
+                        FontRow("גופן המערכת", sample, FontFamily.Default, settings.fontFamily.isBlank() && settings.fontFile.isBlank()) {
+                            onPickFamily("")
+                        }
+                    }
+                    BUNDLED_FONTS.groupBy { it.category }.forEach { (cat, list) ->
+                        item {
+                            Text(cat, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                                modifier = Modifier.padding(top = 8.dp))
+                        }
+                        items(list) { f ->
+                            FontRow(f.label, sample, assetFont(context, f.file),
+                                settings.fontFile.isBlank() && settings.fontFamily == f.family) { onPickFamily(f.family) }
+                        }
+                    }
+                } else {
+                    item {
+                        TextButton(onClick = {
+                            importer.launch(arrayOf("font/*", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream"))
+                        }) { Text("+ טעינת קובץ גופן (TTF/OTF)") }
+                    }
+                    if (imported.isNotEmpty()) {
+                        item { Text("גופנים שנטענו", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                        items(imported) { f ->
+                            FontRow(f.nameWithoutExtension, sample, fileFont(f.path), settings.fontFile == f.path) { onPickFile(f.path) }
+                        }
+                    }
+                    item {
+                        Text("גופני המערכת", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                            modifier = Modifier.padding(top = 8.dp))
+                    }
+                    items(system) { f ->
+                        FontRow(f.nameWithoutExtension, sample, fileFont(f.path), settings.fontFile == f.path) { onPickFile(f.path) }
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun FontRow(label: String, sample: String, family: FontFamily, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+            Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(sample, fontFamily = family, fontSize = 20.sp)
+        }
+    }
+}
+
+/** Copies a font the user picked into the app's files so it stays available. */
+private fun importFont(context: Context, uri: Uri): File? = runCatching {
+    var name = "font.ttf"
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) name = c.getString(0) ?: name
+    }
+    name = name.replace(Regex("[^\\w.\\-א-ת ]"), "_")
+    if (!name.endsWith(".ttf", true) && !name.endsWith(".otf", true)) name += ".ttf"
+    val dir = File(context.filesDir, "fonts").apply { mkdirs() }
+    val out = File(dir, name)
+    context.contentResolver.openInputStream(uri)!!.use { input -> out.outputStream().use { input.copyTo(it) } }
+    Typeface.createFromFile(out)  // throws if it is not a font
+    out
+}.getOrNull()
 
 private fun AppSettings.withLocation(l: Location) = copy(
     cityId = "gps", gpsLat = l.latitude, gpsLon = l.longitude,

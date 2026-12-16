@@ -7,7 +7,7 @@
  * Native → JS:  SiduriReader.open(params), .setDisplay(display), .page(dir),
  *               .scrollBy(px), .jump(anchor), .autoscroll(on), .setSpeed(level)
  * JS → native:  SiduriHost.onLoaded(title, navJson), .onError(msg),
- *               .onTapCenter(), .onAutoscroll(on)
+ *               .onTapCenter(), .onAutoscroll(on), .onSection(anchor, label)
  */
 (function (global) {
   'use strict';
@@ -90,6 +90,8 @@
     };
     var flags = C.flagsFor(parseDate(p.date), ctx);
 
+    if (p.custom) return Promise.resolve(buildCustom(p.custom));
+
     if (p.extra) {
       var item = (E.list() || []).filter(function (x) { return x.id === p.extra; })[0];
       var ek = E.dataKey(p.extra, nusach);
@@ -124,6 +126,31 @@
       return { html: result.html, nav: result.nav || [], title: night ? svc.he + ' · ' + night : svc.he };
     });
   }
+  // A personal prayer typed by the user: "# כותרת" = heading, "> טקסט" = instruction,
+  // blank line = new paragraph.
+  function buildCustom(c) {
+    var lines = String(c.text || '').split(/\r?\n/), out = [], nav = [], para = [], n = 0;
+    function flush() {
+      if (para.length) out.push('<div class="s-seg">' + para.map(function (l) { return '<div class="s-line">' + esc(l) + '</div>'; }).join('') + '</div>');
+      para = [];
+    }
+    lines.forEach(function (raw) {
+      var t = raw.trim();
+      if (!t) { flush(); return; }
+      if (/^#/.test(t)) {
+        flush();
+        var label = t.replace(/^#+\s*/, ''), a = 'c-anchor-' + (n++);
+        nav.push({ label: label, anchor: a });
+        out.push('<h3 class="s-section" id="' + a + '">' + esc(label) + '</h3>');
+      } else if (/^>/.test(t)) {
+        flush();
+        out.push('<div class="s-instruction"><div class="s-line">' + esc(t.replace(/^>\s*/, '')) + '</div></div>');
+      } else para.push(t);
+    });
+    flush();
+    return { html: out.join('') || '<div class="state">התפילה ריקה</div>', nav: nav, title: c.title || 'תפילה אישית' };
+  }
+
   function loadKeys(keys) {
     var S = global.SiduronServices;
     return Promise.all((keys || []).filter(Boolean).map(function (k) { return S.loadData(k); }));
@@ -150,7 +177,16 @@
     r.setProperty('--fs', d.fontSize + 'px');
     r.setProperty('--lh', String(d.lineHeight));
     r.setProperty('--pad', d.margin + 'px');
-    r.setProperty('--ff', d.fontFamily ? '"' + d.fontFamily + '", serif' : 'serif');
+    // A font file from the device (imported or a system font) is served by the app at fontUrl.
+    var fam = d.fontFamily;
+    if (d.fontUrl) {
+      var st = doc.getElementById('user-font');
+      if (!st) { st = doc.createElement('style'); st.id = 'user-font'; doc.head.appendChild(st); }
+      var css = '@font-face { font-family: "SiduriUserFont"; src: url("' + d.fontUrl + '"); }';
+      if (st.textContent !== css) st.textContent = css;
+      fam = 'SiduriUserFont';
+    }
+    r.setProperty('--ff', fam ? '"' + fam + '", "Frank Ruhl Libre", serif' : 'serif');
     if (c.bg) r.setProperty('--bg', c.bg);
     if (c.text) r.setProperty('--text', c.text);
     if (c.instr) r.setProperty('--instr', c.instr);
@@ -168,6 +204,51 @@
     var step = Math.max(40, h - state.display.fontSize * state.display.lineHeight * 1.2);
     sc.scrollTop += dir * step;
   }
+  function lineHeightPx() { return state.display.fontSize * state.display.lineHeight; }
+  function scrollLines(n) { scroller().scrollTop += n * lineHeightPx(); }
+
+  // Section headings, in document order (the engine gives each an id).
+  function headings() {
+    return Array.prototype.slice.call(doc.querySelectorAll('#content .s-section[id]'));
+  }
+  function headingTop(el) {
+    var p = el.parentNode;
+    while (p && p !== doc.body) { if (p.tagName === 'DETAILS' && !p.open) return null; p = p.parentNode; }
+    return el.getBoundingClientRect().top + scroller().scrollTop;
+  }
+  function currentIndex() {
+    var y = scroller().scrollTop + 8, hs = headings(), idx = -1;
+    for (var i = 0; i < hs.length; i++) {
+      var t = headingTop(hs[i]);
+      if (t == null) continue;
+      if (t <= y) idx = i; else break;
+    }
+    return idx;
+  }
+  function gotoHeading(dir) {
+    var hs = headings(), cur = currentIndex(), y = scroller().scrollTop;
+    var i = dir > 0 ? cur + 1 : cur;
+    // "previous" from the middle of a section goes to its start first
+    if (dir < 0 && cur >= 0) {
+      var t = headingTop(hs[cur]);
+      if (t != null && y - t < 12) i = cur - 1;
+    }
+    for (; i >= 0 && i < hs.length; i += dir > 0 ? 1 : -1) {
+      if (headingTop(hs[i]) != null) { api.jump(hs[i].id); return; }
+    }
+    if (dir < 0) scroller().scrollTop = 0;
+  }
+  var lastSection = -2, sectionTimer = null;
+  function reportSection() {
+    sectionTimer = null;
+    var i = currentIndex();
+    if (i === lastSection) return;
+    lastSection = i;
+    var hs = headings();
+    call('onSection', i >= 0 ? hs[i].id : '', i >= 0 ? hs[i].textContent : '');
+  }
+  function onScroll() { if (!sectionTimer) sectionTimer = setTimeout(reportSection, 150); }
+
   var autoLast = 0, autoAcc = 0, holdUntil = 0;
   function pxPerSec() {
     // level 1..10 → roughly 0.25..4 lines per second
@@ -224,6 +305,7 @@
           state.raw = r.html;
           paint(false);
           scroller().scrollTop = 0;
+          lastSection = -2; reportSection();
           doc.title = r.title;
           call('onLoaded', r.title, JSON.stringify(r.nav.map(function (n) {
             return { label: global.SiduriDivineName.apply(n.label, state.display.divineName), anchor: n.anchor };
@@ -248,12 +330,17 @@
     },
     page: page,
     scrollBy: function (px) { scroller().scrollTop += px; },
+    scrollLines: scrollLines,
+    heading: gotoHeading,
+    // Settings preview: show fixed sample HTML with the current display settings.
+    showSample: function (html) { state.raw = html; paint(false); },
     jump: function (anchor) {
       var el = doc.getElementById(anchor);
       if (!el) return;
       var p = el.parentNode;
       while (p && p !== doc.body) { if (p.tagName === 'DETAILS') p.open = true; p = p.parentNode; }
       el.scrollIntoView({ block: 'start' });
+      setTimeout(reportSection, 30);
     },
     autoscroll: function (on) { setAuto(on); },
     toggleAutoscroll: function () { setAuto(!state.auto); },
@@ -265,6 +352,7 @@
 
   if (doc && doc.addEventListener) {
     doc.addEventListener('click', onClick);
+    global.addEventListener('scroll', onScroll, { passive: true });
     doc.addEventListener('touchstart', function () { if (state.auto) holdUntil = Infinity; }, { passive: true });
     doc.addEventListener('touchend', function () { if (state.auto) holdUntil = performance.now() + 600; }, { passive: true });
     doc.addEventListener('keydown', function (e) {
@@ -275,7 +363,12 @@
       applyCss();
       // Opened directly in a browser (tests / preview): read params from the hash.
       if (!Host && global.location && global.location.hash.length > 1) {
-        try { api.open(JSON.parse(decodeURIComponent(global.location.hash.slice(1)))); } catch (e) { /* ignore */ }
+        try {
+          var hp = JSON.parse(decodeURIComponent(global.location.hash.slice(1)));
+          var r = api.open(hp);
+          // preview/test hook: {"headings": n} moves n headings forward after loading
+          if (hp.headings && r) r.then(function () { for (var k = 0; k < hp.headings; k++) gotoHeading(1); });
+        } catch (e) { /* ignore */ }
       }
       call('onReady');
     });
