@@ -4,17 +4,20 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import android.os.VibrationEffect
+import android.os.VibrationAttributes
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.widget.Toast
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import com.siduri.app.reader.AlertClock
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -107,8 +110,8 @@ fun PrayerScreen(
     var showNav by remember(screen) { mutableStateOf(false) }
     var auto by remember(screen) { mutableStateOf(false) }
     // שמירת ערנות: time of the last scroll, touch or key
-    var lastActive by remember(screen) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    fun poke() { lastActive = SystemClock.elapsedRealtime() }
+    var alertClock by remember(screen) { mutableStateOf<AlertClock?>(null) }
+    fun poke() { alertClock?.poke(SystemClock.elapsedRealtime()) }
 
     LaunchedEffect(screen) {
         val day = DayModel.compute(settings)
@@ -212,27 +215,31 @@ fun PrayerScreen(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(screen, eff.alert, eff.alertMinutes, eff.alertSeconds, auto) {
         if (!eff.alert || auto) return@LaunchedEffect
-        poke()
+        val clock = AlertClock(eff.alertMinutes * 60_000L, eff.alertSeconds * 1000L, SystemClock.elapsedRealtime())
+        alertClock = clock
         val buzz = Buzzer(context)
         try {
             while (true) {
-                val wait = lastActive + eff.alertMinutes * 60_000L - SystemClock.elapsedRealtime()
-                if (wait > 0) { delay(wait); continue }
-                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) { poke(); continue }
-                val mark = lastActive
-                val start = SystemClock.elapsedRealtime()
-                buzz.start()
-                while (lastActive == mark && SystemClock.elapsedRealtime() - start < eff.alertSeconds * 1000L) delay(100)
-                buzz.stop()
-                if (lastActive == mark) poke()  // no response: count again from now
+                delay(500)
+                val now = SystemClock.elapsedRealtime()
+                // in the background (screen off, another app) nothing is counted
+                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) clock.poke(now)
+                when (clock.step(now)) {
+                    AlertClock.Cmd.START -> buzz.start()
+                    AlertClock.Cmd.STOP -> buzz.stop()
+                    AlertClock.Cmd.NONE -> {}
+                }
+                if (!clock.buzzing) buzz.stop()
             }
-        } finally { buzz.stop() }
+        } finally { buzz.stop(); if (alertClock === clock) alertClock = null }
     }
 
     // Back (or the phone's back key) closes the toolbar before leaving the prayer.
     BackHandler(enabled = menu && !showNav) { menu = false }
 
-    Box(Modifier.fillMaxSize().background(Color(colors.bg))) {
+    Box(Modifier.fillMaxSize().background(Color(colors.bg)).pointerInput(Unit) {
+        awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); poke() } }
+    }) {
         AndroidView(
             factory = { reader.detach(); reader.view },
             modifier = Modifier.fillMaxSize().let { if (eff.fullScreen) it else it.statusBarsPadding().navigationBarsPadding() },
@@ -331,7 +338,7 @@ private fun ReaderToolbar(
     Box(Modifier.fillMaxSize()) {
         // tapping outside the bars closes them
         Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose))
-        Surface(color = bar, shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
+        Surface(color = bar, contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
             Column(Modifier.statusBarsPadding()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "חזרה") }
@@ -370,7 +377,7 @@ private fun ReaderToolbar(
                 }
             }
         }
-        Surface(color = bar, shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
+        Surface(color = bar, contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
             Row(
                 Modifier.navigationBarsPadding().padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -430,7 +437,10 @@ private class Buzzer(context: Context) {
         val v = vib ?: return
         on = true
         runCatching {
-            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(pattern, 0))
+            // alarm usage: still vibrates when touch vibration is turned off on the device
+            if (Build.VERSION.SDK_INT >= 33) v.vibrate(VibrationEffect.createWaveform(pattern, 0), VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+            else if (Build.VERSION.SDK_INT >= 26) @Suppress("DEPRECATION") v.vibrate(VibrationEffect.createWaveform(pattern, 0),
+                android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build())
             else @Suppress("DEPRECATION") v.vibrate(pattern, 0)
         }
     }

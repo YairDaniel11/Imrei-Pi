@@ -31,6 +31,11 @@ import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Check
+import com.siduri.app.prayer.Tehillim
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.FormatListNumbered
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Brightness6
@@ -60,6 +65,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -103,6 +111,8 @@ fun fontLabel(s: AppSettings): String = when {
     else -> BUNDLED_FONTS.firstOrNull { it.family == s.fontFamily }?.label ?: s.fontFamily
 }
 
+private val SETTINGS_TABS = listOf("תצוגה", "תוכן", "ערנות", "תפריט", "מקשים", "זמנים", "תהילים", "אודות")
+
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -123,6 +133,7 @@ fun SettingsScreen(
     var cityDialog by remember { mutableStateOf(false) }
     var fontDialog by remember { mutableStateOf(false) }
     var showPreview by rememberSaveable { mutableStateOf(true) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
 
     val locPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) locate(context) { loc -> save { it.withLocation(loc) }; scope.launch { Scheduler.rescheduleAll(context) } }
@@ -137,9 +148,22 @@ fun SettingsScreen(
                 Icon(if (showPreview) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = "תצוגה מקדימה")
             }
         },
-        top = { if (showPreview) PreviewBox(s) },
+        top = {
+            ScrollableTabRow(
+                selectedTabIndex = tab,
+                edgePadding = 4.dp,
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                SETTINGS_TABS.forEachIndexed { i, t ->
+                    Tab(selected = tab == i, onClick = { tab = i },
+                        text = { Text(t, maxLines = 1) })
+                }
+            }
+            // the preview matters only where display and content are set
+            if (showPreview && tab <= 1) PreviewBox(s)
+        },
     ) {
-        group("תצוגה") {
+        if (tab == 0) group(null, key = "תצוגה") {
             ChoiceRow("ערכת נושא", listOf("system" to "מערכת", "light" to "בהיר", "dark" to "כהה"), s.theme, Icons.Filled.Brightness6) { v ->
                 save { it.copy(theme = v) }
             }
@@ -185,7 +209,7 @@ fun SettingsScreen(
             UiColorRow(s.uiColor) { v -> save { it.copy(uiColor = v) } }
         }
 
-        group("תוכן") {
+        if (tab == 1) group(null, key = "תוכן") {
             ChoiceRow("נוסח", listOf("ashkenaz" to "אשכנז", "sfard" to "ספרד", "edot_mizrach" to "עדות המזרח"), s.nusach) { v ->
                 save { it.copy(nusach = v) }
             }
@@ -199,7 +223,7 @@ fun SettingsScreen(
                 onPlus = { save { it.copy(scrollSpeed = (it.scrollSpeed + 1).coerceAtMost(10)) } })
         }
 
-        group("שמירת ערנות") {
+        if (tab == 2) group(null, key = "שמירת ערנות") {
             SwitchRow("רטט כשאין תזוזה", s.alert, sub = "אם לא גללת זמן מה (או שהגלילה האוטומטית הגיעה לסוף ולא יצאת), הטלפון ירטוט עד שתזיז. אפשר גם להפעיל מהסרגל.",
                 icon = Icons.Filled.Vibration) { v -> save { it.copy(alert = v) } }
             Divider()
@@ -212,14 +236,14 @@ fun SettingsScreen(
                 onPlus = { save { it.copy(alertSeconds = (it.alertSeconds + 1).coerceAtMost(60)) } })
         }
 
-        group("תפריט ראשי") {
+        if (tab == 3) group(null, key = "תפריט ראשי") {
             LinkRow("סדר התפילות בתפריט", if (s.homeOrder.isEmpty() && s.homeHidden.isEmpty()) "אוטומטי" else "מותאם אישית",
                 Icons.AutoMirrored.Filled.Sort, onHomeOrder)
             Divider()
             LinkRow("תפילות אישיות", "${s.customPrayers.size} תפילות", Icons.Filled.EditNote, onCustom)
         }
 
-        group("מקשים") {
+        if (tab == 4) group(null, key = "מקשים") {
             SwitchRow("דפדוף במקשי עוצמת הקול", s.volumeKeysPage, icon = Icons.AutoMirrored.Filled.VolumeUp) { v ->
                 save { it.copy(volumeKeysPage = v) }
             }
@@ -235,7 +259,7 @@ fun SettingsScreen(
             KeyHelp(s)
         }
 
-        group("מיקום וזמנים") {
+        if (tab == 5) group(null, key = "מיקום וזמנים") {
             LinkRow("עיר", Place.from(s).name, Icons.Filled.LocationOn) { cityDialog = true }
             Divider()
             LinkRow("מיקום נוכחי (GPS)", "לחישוב זמנים מדויק לפי המכשיר", Icons.Filled.MyLocation) {
@@ -249,7 +273,11 @@ fun SettingsScreen(
             LinkRow("פתיחה אוטומטית לפי זמנים", "${s.rules.count { it.enabled }} כללים פעילים", Icons.Filled.Timer, onRules)
         }
 
-        group("אודות") {
+        if (tab == 6) group(null, key = "תהילים") {
+            TehillimSettings(s) { block -> save(block); scope.launch { Scheduler.rescheduleAll(context) } }
+        }
+
+        if (tab == 7) group(null, key = "אודות") {
             Text(
                 "טקסטי התפילה והמנוע ההלכתי: siduron_plugin (Y-PLONI) המבוסס על smart-siddur ו-@hebcal/core. " +
                     "זמני היום: KosherJava Zmanim (LGPL). גופנים: Google Fonts (OFL) ו-Culmus (GPL).",
@@ -508,5 +536,46 @@ private fun locate(context: Context, onLocation: (Location) -> Unit) {
         val l = loc ?: last
         if (l != null) { onLocation(l); Toast.makeText(context, "המיקום עודכן", Toast.LENGTH_SHORT).show() }
         else Toast.makeText(context, "לא ניתן לאתר מיקום", Toast.LENGTH_SHORT).show()
+    }
+}
+
+@Composable
+private fun TehillimSettings(s: AppSettings, save: ((AppSettings) -> AppSettings) -> Unit) {
+    val today = remember { java.time.LocalDate.now() }
+    val israel = remember(s) { com.siduri.app.zmanim.Place.from(s).israel }
+    val portion = remember(s.tehillimMode, s.tehillimPerDay, s.tehillimStart, israel) {
+        runCatching { Tehillim.portion(s, today, israel).first }.getOrDefault("")
+    }
+    ChoiceRow("חלוקה", Tehillim.MODES, s.tehillimMode, icon = Icons.Filled.AutoStories) { v ->
+        // books and chapters count from today when chosen
+        save { it.copy(tehillimMode = v, tehillimStart = if (v == "books" || v == "chapters") today.toEpochDay() else it.tehillimStart) }
+    }
+    Divider()
+    if (s.tehillimMode == "chapters") {
+        StepperRow("פרקים בכל יום", "${s.tehillimPerDay}", icon = Icons.Filled.FormatListNumbered,
+            onMinus = { save { it.copy(tehillimPerDay = (it.tehillimPerDay - 1).coerceAtLeast(1)) } },
+            onPlus = { save { it.copy(tehillimPerDay = (it.tehillimPerDay + 1).coerceAtMost(150)) } })
+        Divider()
+    }
+    if (s.tehillimMode == "chapters" || s.tehillimMode == "books") {
+        LinkRow("להתחיל מחדש מהיום", "שבת וימים טובים לא נספרים", icon = Icons.Filled.Replay) {
+            save { it.copy(tehillimStart = today.toEpochDay()) }
+        }
+        Divider()
+    }
+    Text("היום: $portion", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+    Divider()
+    val context = LocalContext.current
+    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    SwitchRow("תזכורת לתהילים היומי", s.tehillimReminder, sub = "לא בשבת וביום טוב. הצליל לפי ההגדרה במסך הזמנים", icon = Icons.Filled.NotificationsActive) { v ->
+        if (v && android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        save { it.copy(tehillimReminder = v) }
+    }
+    if (s.tehillimReminder) {
+        Divider()
+        TimeRow("שעת התזכורת", s.tehillimReminderMin) { m -> save { it.copy(tehillimReminderMin = m) } }
     }
 }

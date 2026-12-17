@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -44,6 +45,12 @@ data class AppSettings(
     val alert: Boolean = false,
     val alertMinutes: Int = 3,
     val alertSeconds: Int = 5,
+    // תהילים יומי
+    val tehillimMode: String = "month",    // month | week | books | chapters
+    val tehillimPerDay: Int = 5,           // for "chapters"
+    val tehillimStart: Long = 0,           // epoch day the books/chapters cycle starts (0 = not set)
+    val tehillimReminder: Boolean = false,
+    val tehillimReminderMin: Int = 20 * 60,
     // מקשים
     val volumeKeysPage: Boolean = true,
     val keyScrollLines: Int = 3,           // lines per D-pad up/down press
@@ -175,6 +182,11 @@ object Keys {
     val alert = booleanPreferencesKey("alert")
     val alertMinutes = intPreferencesKey("alertMinutes")
     val alertSeconds = intPreferencesKey("alertSeconds")
+    val tehillimMode = stringPreferencesKey("tehillimMode")
+    val tehillimPerDay = intPreferencesKey("tehillimPerDay")
+    val tehillimStart = longPreferencesKey("tehillimStart")
+    val tehillimReminder = booleanPreferencesKey("tehillimReminder")
+    val tehillimReminderMin = intPreferencesKey("tehillimReminderMin")
     val reminderSound = stringPreferencesKey("reminderSound")
     val keyScrollLines = intPreferencesKey("keyScrollLines")
     val digitSpeedKeys = booleanPreferencesKey("digitSpeedKeys")
@@ -219,6 +231,11 @@ private fun Preferences.toSettings(): AppSettings {
         alert = this[Keys.alert] ?: d.alert,
         alertMinutes = this[Keys.alertMinutes] ?: d.alertMinutes,
         alertSeconds = this[Keys.alertSeconds] ?: d.alertSeconds,
+        tehillimMode = this[Keys.tehillimMode] ?: d.tehillimMode,
+        tehillimPerDay = this[Keys.tehillimPerDay] ?: d.tehillimPerDay,
+        tehillimStart = this[Keys.tehillimStart] ?: d.tehillimStart,
+        tehillimReminder = this[Keys.tehillimReminder] ?: d.tehillimReminder,
+        tehillimReminderMin = this[Keys.tehillimReminderMin] ?: d.tehillimReminderMin,
         reminderSound = this[Keys.reminderSound] ?: d.reminderSound,
         keyScrollLines = this[Keys.keyScrollLines] ?: d.keyScrollLines,
         digitSpeedKeys = this[Keys.digitSpeedKeys] ?: d.digitSpeedKeys,
@@ -284,6 +301,11 @@ class SettingsRepo(private val context: Context) {
             p[Keys.alert] = s.alert
             p[Keys.alertMinutes] = s.alertMinutes
             p[Keys.alertSeconds] = s.alertSeconds
+            p[Keys.tehillimMode] = s.tehillimMode
+            p[Keys.tehillimPerDay] = s.tehillimPerDay
+            p[Keys.tehillimStart] = s.tehillimStart
+            p[Keys.tehillimReminder] = s.tehillimReminder
+            p[Keys.tehillimReminderMin] = s.tehillimReminderMin
             p[Keys.reminderSound] = s.reminderSound
             p[Keys.keyScrollLines] = s.keyScrollLines
             p[Keys.digitSpeedKeys] = s.digitSpeedKeys

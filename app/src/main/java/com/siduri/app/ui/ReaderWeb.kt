@@ -15,6 +15,7 @@ import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 import com.siduri.app.data.AppSettings
 import com.siduri.app.prayer.Prayer
+import com.siduri.app.prayer.Tehillim
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -73,6 +74,9 @@ fun openJson(s: AppSettings, c: ReaderColors, prayer: Prayer, date: LocalDate, i
     if (!section.isNullOrBlank()) o.put("section", section)
     when {
         prayer.isService -> o.put("service", prayer.engineId)
+        prayer.isTehillim -> Tehillim.titleAndText(prayer.id, s, date, israel).let { (t, text) ->
+            o.put("custom", JSONObject().put("title", t).put("text", text))
+        }
         prayer.isCustom -> s.customPrayers.firstOrNull { it.id == prayer.engineId }?.let {
             o.put("custom", JSONObject().put("title", it.title).put("text", it.text))
         }

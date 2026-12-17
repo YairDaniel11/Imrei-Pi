@@ -113,6 +113,11 @@ fun SiduriTheme(theme: String, uiColor: String = "gold", content: @Composable ()
         if (dark) darkFor(p) else lightFor(p)
     }
     MaterialTheme(colorScheme = scheme, typography = Compact) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, content = content)
+        // without a root Surface the default content color is black, which hides icons in dark mode
+        CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Rtl,
+            androidx.compose.material3.LocalContentColor provides scheme.onSurface,
+            content = content,
+        )
     }
 }

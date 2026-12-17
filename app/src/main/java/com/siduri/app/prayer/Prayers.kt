@@ -16,6 +16,7 @@ import java.util.Date
 data class Prayer(val id: String, val title: String, val group: String) {
     val isService get() = id.startsWith("svc:")
     val isCustom get() = id.startsWith("custom:")
+    val isTehillim get() = id.startsWith("teh:")
     val engineId get() = id.substringAfter(':')
 }
 
@@ -25,7 +26,7 @@ fun customPrayer(c: com.siduri.app.data.CustomPrayer) = Prayer("custom:${c.id}",
 
 /** All prayers, including the user's own. */
 fun allPrayers(settings: AppSettings): List<Prayer> =
-    Prayers.services + settings.customPrayers.map { customPrayer(it) } + Prayers.extras
+    Prayers.services + settings.customPrayers.map { customPrayer(it) } + Prayers.tehillim + Prayers.extras
 
 fun findPrayer(settings: AppSettings, id: String): Prayer? =
     Prayers.byId(id) ?: settings.customPrayers.firstOrNull { "custom:${it.id}" == id }?.let { customPrayer(it) }
@@ -66,7 +67,12 @@ object Prayers {
     )
     val extras = extraDefs.map { (id, t, g) -> Prayer("extra:$id", t, g) }
 
-    val all = services + extras
+    val tehillim = listOf(
+        Prayer(Tehillim.ID_DAILY, "תהילים יומי", Tehillim.GROUP),
+        Prayer(Tehillim.ID_ALL, "ספר תהילים", Tehillim.GROUP),
+    )
+
+    val all = services + tehillim + extras
 
     fun byId(id: String): Prayer? = all.firstOrNull { it.id == id }
 }
@@ -163,7 +169,8 @@ private fun allOrdered(settings: AppSettings, day: DayModel): List<Prayer> {
         main.add(if (day.current == "svc:mincha") main.size else 0, Prayers.byId("svc:slichot")!!)
     }
     val custom = settings.customPrayers.map { customPrayer(it) }
-    return main + custom + seasonalExtras(day) + Prayers.extras.filterNot { it in seasonalExtras(day) }
+    return main + custom + Prayers.tehillim.take(1) + seasonalExtras(day) + Prayers.extras.filterNot { it in seasonalExtras(day) } +
+        Prayers.tehillim.drop(1)
 }
 
 fun isOmerTonight(day: DayModel): Boolean =

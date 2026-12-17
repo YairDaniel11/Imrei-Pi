@@ -40,6 +40,7 @@ object Scheduler {
     const val CHANNEL = "reminders"
     private const val ACTION_REMINDER = "com.siduri.app.REMINDER"
     private const val ACTION_TICK = "com.siduri.app.TICK"
+    private const val ACTION_TEHILLIM = "com.siduri.app.TEHILLIM"
     private const val PREFS = "alarms"
 
     /** The sound for reminders: the alarm tone, the notification tone, a chosen ringtone, or none. */
@@ -115,6 +116,10 @@ object Scheduler {
         }
         prefs.edit().putStringSet("ids", scheduled).apply()
 
+        // daily Tehillim reminder, on the next weekday at the chosen time
+        am.cancel(tehillimIntent(app))
+        if (settings.tehillimReminder) nextTehillim(place, settings.tehillimReminderMin, now)?.let { set(am, it, tehillimIntent(app)) }
+
         // next prayer-change boundary for the widgets
         val today = todayAt(place, now)
         val keys = setOf(ZmanKey.ALOS, ZmanKey.CHATZOS, ZmanKey.SUNSET)
@@ -139,6 +144,57 @@ object Scheduler {
         return PendingIntent.getBroadcast(context, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
+    /** Next time at [minutes] past midnight that is not on Shabbat or Yom Tov (from candle lighting on the eve). */
+    fun nextTehillim(place: Place, minutes: Int, now: Date): Long? {
+        val today = todayAt(place, now)
+        for (d in 0..10) {
+            val date = today.plusDays(d.toLong())
+            val at = date.atStartOfDay(place.zone).plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
+            if (at <= now.time) continue
+            if (com.siduri.app.prayer.isAssurBemelacha(date, place.israel)) continue
+            if (com.siduri.app.prayer.isAssurBemelacha(date.plusDays(1), place.israel)) {
+                val candles = ZmanimCalc.time(date, place, ZmanKey.CANDLES) ?: ZmanimCalc.time(date, place, ZmanKey.SUNSET)
+                if (candles != null && at >= candles.time) continue
+            }
+            return at
+        }
+        return null
+    }
+
+    private fun tehillimIntent(context: Context): PendingIntent =
+        PendingIntent.getBroadcast(
+            context, 2, Intent(context, AlarmReceiver::class.java).setAction(ACTION_TEHILLIM),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    private fun notifyTehillim(context: Context) {
+        val settings = SettingsRepo(context).getBlocking()
+        val place = Place.from(settings)
+        val label = runCatching {
+            com.siduri.app.prayer.Tehillim.portion(settings, todayAt(place, Date()), place.israel).first
+        }.getOrDefault("")
+        val channel = channelFor(context, settings.reminderSound)
+        val tap = PendingIntent.getActivity(
+            context, 99, MainActivity.intentFor(context, com.siduri.app.prayer.Tehillim.ID_DAILY),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val sound = soundUri(settings.reminderSound)
+        val n = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("תהילים יומי")
+            .setContentText(label)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(tap)
+            .apply {
+                if (sound != null) setSound(sound, if (settings.reminderSound == "notification") android.media.AudioManager.STREAM_NOTIFICATION else android.media.AudioManager.STREAM_ALARM)
+                if (settings.reminderSound != "silent") setVibrate(longArrayOf(0, 400, 200, 400))
+            }
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(500, n) }
+    }
+
     private fun tickIntent(context: Context): PendingIntent =
         PendingIntent.getBroadcast(
             context, 1, Intent(context, AlarmReceiver::class.java).setAction(ACTION_TICK),
@@ -156,6 +212,7 @@ object Scheduler {
 
     internal fun handle(context: Context, intent: Intent) {
         if (intent.action == ACTION_REMINDER) notify(context, intent)
+        if (intent.action == ACTION_TEHILLIM) notifyTehillim(context)
         rescheduleAll(context)
     }
 

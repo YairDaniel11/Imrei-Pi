@@ -68,6 +68,15 @@ function load() {
     else console.log('section jump ok:', label);
     n++; if (typeof R.navFor !== 'function') { fails++; console.log('FAIL navFor api'); }
   }
+  // Tehillim (public-domain text from assets/tehillim) through the personal-prayer format
+  {
+    const fs = require('fs'), path = require('path');
+    const T = JSON.parse(fs.readFileSync(path.join(__dirname, '../app/src/main/assets/tehillim/tehillim.json'), 'utf8'));
+    n++; if (T.length !== 150 || T[118].length !== 176) { fails++; console.log('FAIL tehillim data', T.length); }
+    const text = [1, 2, 3].map(c => '# פרק ' + c + '\n' + T[c - 1].join('\n') + '\n').join('\n');
+    const r = await R._build({ custom: { title: 'תהילים', text } });
+    n++; if (r.nav.length !== 3 || r.html.split('s-line').length - 1 !== T[0].length + T[1].length + T[2].length) { fails++; console.log('FAIL tehillim render', r.nav.length); }
+  }
   // heading navigation API exists
   n++; if (typeof R.heading !== 'function' || typeof R.showSample !== 'function') { fails++; console.log('FAIL api'); }
   console.log(`${n - fails}/${n} passed`);

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -59,6 +60,7 @@ fun prayerIcon(p: Prayer): ImageVector = when {
     p.id == "svc:omer" -> Icons.Filled.AutoAwesome
     p.id == "svc:slichot" -> Icons.Filled.Bedtime
     p.isCustom -> Icons.Filled.Edit
+    p.isTehillim -> Icons.Filled.AutoStories
     p.id == "extra:hadlakat_ner_chanukah" -> Icons.Filled.LocalFireDepartment
     p.group == "ברכות הנהנין" -> Icons.Outlined.Restaurant
     else -> Icons.AutoMirrored.Filled.MenuBook
