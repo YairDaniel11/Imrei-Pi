@@ -1,7 +1,7 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- an open book with a ribbon: two-tone pages, soft shadow, rounded lines -->
+    <!-- an open book: two-tone pages, soft shadow, rounded lines -->
     <group android:pivotX="54" android:pivotY="56" android:scaleX="1.1" android:scaleY="1.1">
         <path android:fillColor="#38000000" android:pathData="M29,77.5a25,3.2 0,1 0,50 0a25,3.2 0,1 0,-50 0z" />
         <path android:fillColor="#FFE9C68C"
@@ -27,7 +27,5 @@
         <path android:strokeColor="#FFD9A54A" android:strokeWidth="1" android:pathData="M54,40L54,75" />
         <path android:strokeColor="#FFC08A2E" android:strokeWidth="2" android:strokeLineCap="round"
             android:pathData="M36,43C40,42.6 44,43.2 48,44.6M36,49C40,48.6 44,49.2 48,50.6M36,55C40,54.6 44,55.2 48,56.6M36,61C39,60.7 42,61 45,61.8M72,43C68,42.6 64,43.2 60,44.6M72,49C68,48.6 64,49.2 60,50.6M72,55C68,54.6 64,55.2 60,56.6M72,61C69,60.7 66,61 63,61.8" />
-        <path android:fillColor="#FFD84315"
-            android:pathData="M57.5,70.6L57.5,82L60.25,79.6L63,82L63,68.8C61,69.2 59.2,69.8 57.5,70.6Z" />
     </group>
 </vector>
