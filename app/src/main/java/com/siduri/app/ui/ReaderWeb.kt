@@ -68,6 +68,7 @@ fun openJson(s: AppSettings, c: ReaderColors, prayer: Prayer, date: LocalDate, i
         .put("nusach", s.nusach)
         .put("withMinyan", s.withMinyan)
         .put("purimDate", s.purimDate)
+        .put("gender", s.gender)
         .put("isInIsrael", israel)
         .put("date", date.toString())
         .put("autoscroll", autoscroll)

@@ -216,6 +216,8 @@ fun SettingsScreen(
             Divider()
             ChoiceRow("תפילה", listOf(true to "עם מניין", false to "ביחידות"), s.withMinyan) { v -> save { it.copy(withMinyan = v) } }
             Divider()
+            ChoiceRow("נוסח המתפלל", listOf("male" to "גבר", "female" to "אישה"), s.gender) { v -> save { it.copy(gender = v) } }
+            Divider()
             ChoiceRow("פורים", listOf("fourteenth" to "י״ד", "fifteenth" to "ט״ו (מוקפות)", "both" to "שניהם"), s.purimDate) { v ->
                 save { it.copy(purimDate = v) }
             }

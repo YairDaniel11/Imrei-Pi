@@ -58,6 +58,7 @@ data class AppSettings(
     // תוכן
     val nusach: String = "edot_mizrach",   // edot_mizrach | sfard | ashkenaz
     val withMinyan: Boolean = true,
+    val gender: String = "male",           // male | female: wording in ברכות השחר, מודה אני etc.
     val purimDate: String = "fourteenth",  // fourteenth | fifteenth (Shushan Purim, walled cities) | both
     val autoScroll: Boolean = false,
     val scrollSpeed: Int = 3,              // 1..10
@@ -182,6 +183,7 @@ object Keys {
     val clock = booleanPreferencesKey("clock")
     val alert = booleanPreferencesKey("alert")
     val purimDate = stringPreferencesKey("purimDate")
+    val gender = stringPreferencesKey("gender")
     val alertMinutes = intPreferencesKey("alertMinutes")
     val alertSeconds = intPreferencesKey("alertSeconds")
     val tehillimMode = stringPreferencesKey("tehillimMode")
@@ -232,6 +234,7 @@ private fun Preferences.toSettings(): AppSettings {
         clock = this[Keys.clock] ?: d.clock,
         alert = this[Keys.alert] ?: d.alert,
         purimDate = this[Keys.purimDate] ?: d.purimDate,
+        gender = this[Keys.gender] ?: d.gender,
         alertMinutes = this[Keys.alertMinutes] ?: d.alertMinutes,
         alertSeconds = this[Keys.alertSeconds] ?: d.alertSeconds,
         tehillimMode = this[Keys.tehillimMode] ?: d.tehillimMode,
@@ -303,6 +306,7 @@ class SettingsRepo(private val context: Context) {
             p[Keys.clock] = s.clock
             p[Keys.alert] = s.alert
             p[Keys.purimDate] = s.purimDate
+            p[Keys.gender] = s.gender
             p[Keys.alertMinutes] = s.alertMinutes
             p[Keys.alertSeconds] = s.alertSeconds
             p[Keys.tehillimMode] = s.tehillimMode

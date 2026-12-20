@@ -91,6 +91,48 @@
     return false;
   }
 
+  // Gender wording. The weekday texts give the women's form in parentheses
+  // ("גּוֹי (לנקבה: גּוֹיָה)", "מוֹדֶה (נשים אומרות: מוֹדָה)") and, in עדות המזרח, as
+  // separate lines after "גברים מברכים:" / "נשים אומרות…:". Keep only the reader's form.
+  var NIQ = /[\u0591-\u05C7]/g;
+  // words are plain text tokens; a closing tag right after the word (the first-word span) is kept
+  var GENDER_ALT = /((?:[^\s<>()]+\s+){0,2})([^\s<>()]+)((?:<\/[a-z]+>)?)\s*\((?:לנקבה|נשים אומרות|האשה אומרת|אשה אומרת)\s*[:\-–]\s*([^()<]+?)\)/g;
+  function applyGender(html, gender) {
+    var female = gender === 'female';
+    html = html.replace(GENDER_ALT, function (all, before, word, close, alt) {
+      if (!female) return before + word + close;
+      // "שלא עשני אשה (לנקבה: שעשני כרצונו)" replaces the whole phrase
+      if (alt.replace(NIQ, '').indexOf('שעשני') === 0 && before.replace(NIQ, '').trim() === 'שלא עשני') return alt + close;
+      if (alt.replace(NIQ, '').indexOf('שעשני') === 0) {
+        var b = before.split(/\s+/).filter(Boolean);
+        if (b.length && b[b.length - 1].replace(NIQ, '') === 'עשני') {
+          b.splice(-1, 1);
+          if (b.length && b[b.length - 1].replace(NIQ, '') === 'שלא') b.splice(-1, 1);
+          return (b.length ? b.join(' ') + ' ' : '') + alt + close;
+        }
+      }
+      return before + alt + close;
+    });
+    if (!doc || !doc.createElement) return html;
+    var t = doc.createElement('template');
+    t.innerHTML = html;
+    var root = t.content || t;
+    var ins = root.querySelectorAll ? root.querySelectorAll('.s-instruction') : [];
+    for (var i = 0; i < ins.length; i++) {
+      var txt = ins[i].textContent.replace(NIQ, '').trim();
+      var forMen = /^גברים (מברכים|אומרים)/.test(txt), forWomen = /^(נשים|האשה|אשה) (אומרות|אומרת|מברכות|מברכת)/.test(txt);
+      if (!forMen && !forWomen) continue;
+      if (forMen === female) {
+        var next = ins[i].nextElementSibling;
+        if (next && !next.classList.contains('s-instruction') && !/^H\d$/.test(next.tagName)) next.parentNode.removeChild(next);
+        ins[i].parentNode.removeChild(ins[i]);
+      } else if (forMen) {
+        ins[i].parentNode.removeChild(ins[i]);  // "גברים מברכים:" says nothing to the man reading it
+      }  // the women's line ("בלי שם ומלכות") is kept: it is a halachic instruction
+    }
+    return t.innerHTML;
+  }
+
   function build(p) {
     var S = global.SiduronServices, E = global.SiduronExtras, C = global.SiduronCalendar;
     var nusach = p.nusach || 'edot_mizrach';
@@ -334,7 +376,7 @@
       var run = function () {
         return build(p).then(function (r) {
           if (seq !== openSeq) return;
-          state.raw = r.html;
+          state.raw = applyGender(r.html, p.gender);
           paint(false);
           scroller().scrollTop = 0;
           lastSection = -2; reportSection();
@@ -388,7 +430,8 @@
     toggleAutoscroll: function () { setAuto(!state.auto); },
     setSpeed: function (level) { state.display.speed = Math.max(1, Math.min(10, +level || 3)); },
     // for tests
-    _build: build, _transform: transform, _state: state,
+    _build: build,
+    _gender: applyGender, _transform: transform, _state: state,
   };
   global.SiduriReader = api;
 

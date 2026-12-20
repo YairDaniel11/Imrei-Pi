@@ -92,6 +92,17 @@ function load() {
     }
     console.log('kadosh checked; purim', purim, 'sunday before pesach', iso(sunBefore));
   }
+  // gender wording: only the reader's form stays
+  {
+    const strip = h => h.replace(/<[^>]+>/g, ' ').replace(/[\u0591-\u05C7]/g, '');
+    for (const nu of ['ashkenaz', 'sfard', 'edot_mizrach']) {
+      const r = await R._build({ service: 'shacharit', nusach: nu, date: '2026-12-21' });
+      const m = strip(R._gender(r.html, 'male')), f = strip(R._gender(r.html, 'female'));
+      const ok = !/\((לנקבה|נשים אומרות|האשה אומרת)/.test(m + f) && !/נשים אומרות|גברים מברכים/.test(m) && m.includes('שלא עשני אשה') && !m.includes('כרצונו ') &&
+        f.includes('שעשני כרצונו') && !f.includes('שלא עשני אשה') && f.includes('גויה') && f.includes('שפחה') && /מודה /.test(m) && /מודה/.test(f);
+      n++; if (!ok) { fails++; console.log('FAIL gender', nu); }
+    }
+  }
   // heading navigation API exists
   n++; if (typeof R.heading !== 'function' || typeof R.showSample !== 'function') { fails++; console.log('FAIL api'); }
   console.log(`${n - fails}/${n} passed`);

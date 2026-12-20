@@ -1,4 +1,4 @@
-# אמרי פי — סידור תפילה לאנדרואיד
+# אמרי פי (Imrei Pi) — סידור תפילה לאנדרואיד
 
 סידור חכם, מהיר ונוח, שמתאים גם למסכים קטנים (2.8 אינץ') ולמכשירים עם מקשים.
 
@@ -26,7 +26,7 @@
 ./gradlew testDebugUnitTest      # בדיקות לוגיקת הזמנים
 NODE_PATH=<dir with jsdom> node tools/test-reader.js   # כל התפילות × נוסחים × תאריכים
 ```
-כל דחיפה ל-main בונה APK ב-GitHub Actions (לשונית Actions ← siduri-apk).
+כל דחיפה ל-main בונה APK ב-GitHub Actions (לשונית Actions ← imrei-pi-apk).
 
 ## רישוי ומקורות
 - טקסטי התפילה והמנוע ההלכתי: siduron_plugin (ללא קובץ רישיון — יש לקבל אישור מהכותב לפני הפצה ציבורית), המבוסס על smart-siddur ו-`@hebcal/core` (GPLv2).
