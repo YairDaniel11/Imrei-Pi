@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.TouchApp
 import com.siduri.app.prayer.Tehillim
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.FormatListNumbered
@@ -259,9 +260,11 @@ fun SettingsScreen(
         }
 
         if (tab == 4) group(null, key = "מקשים") {
-            SwitchRow("דפדוף במקשי עוצמת הקול", s.volumeKeysPage, icon = Icons.AutoMirrored.Filled.VolumeUp) { v ->
-                save { it.copy(volumeKeysPage = v) }
-            }
+            ChoiceRow("מקשי עוצמת הקול", listOf("page" to "דפדוף", "speed" to "מהירות גלילה", "off" to "עוצמת קול"), s.volumeKeys,
+                icon = Icons.AutoMirrored.Filled.VolumeUp) { v -> save { it.copy(volumeKeys = v) } }
+            Divider()
+            SwitchRow("דפדוף בנגיעה במסך", s.tapPage, sub = "נגיעה בחלק העליון / התחתון של המסך מדפדפת. כבוי: כל נגיעה פותחת את הסרגל",
+                icon = Icons.Filled.TouchApp) { v -> save { it.copy(tapPage = v) } }
             Divider()
             StepperRow("שורות בכל לחיצה", "${s.keyScrollLines}", sub = "חץ למעלה/למטה", icon = Icons.Filled.SwapVert,
                 onMinus = { save { it.copy(keyScrollLines = (it.keyScrollLines - 1).coerceAtLeast(1)) } },
@@ -404,7 +407,10 @@ private fun KeyHelp(s: AppSettings) {
         add("#: כותרת הבאה · לחיצה ארוכה: כותרת קודמת")
         if (s.digitSpeedKeys) add("1–9: גלילה במהירות המספר · 0: עצירה")
         else add("2/8: כותרת קודמת/הבאה · 4/6: דף הבא/קודם")
-        if (s.volumeKeysPage) add("עוצמת קול: דף הבא / קודם")
+        when (s.volumeKeys) {
+            "page" -> add("עוצמת קול: דף הבא / קודם")
+            "speed" -> add("עוצמת קול: גלילה מהירה יותר / איטית יותר")
+        }
         add("במסך מגע: הקשה למעלה/למטה מדפדפת, באמצע פותחת את הסרגל")
     }
     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {

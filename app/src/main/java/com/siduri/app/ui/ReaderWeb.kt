@@ -50,6 +50,7 @@ fun displayJson(s: AppSettings, c: ReaderColors): JSONObject = JSONObject()
     .put("fontUrl", if (s.fontFile.isNotBlank()) devFontUrl(s.fontFile) else "")
     .put("margin", s.margin)
     .put("speed", s.scrollSpeed)
+    .put("tapPage", s.tapPage)
     .put(
         "colors", JSONObject()
             .put("bg", c.bg.css()).put("text", c.text.css()).put("instr", c.instr.css())
@@ -100,6 +101,7 @@ class ReaderBridge(private val listener: () -> Listener?) {
         fun onSection(anchor: String, label: String) {}
         fun onNav(reqId: Int, items: List<Pair<String, String>>) {}
         fun onActivity() {}
+        fun onFontSize(size: Int) {}
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -119,6 +121,7 @@ class ReaderBridge(private val listener: () -> Listener?) {
     @JavascriptInterface fun onAutoscroll(on: Boolean) { main.post { listener()?.onAutoscroll(on) } }
     @JavascriptInterface fun onSection(anchor: String, label: String) { main.post { listener()?.onSection(anchor, label) } }
     @JavascriptInterface fun onActivity() { main.post { listener()?.onActivity() } }
+    @JavascriptInterface fun onFontSize(size: Int) { main.post { listener()?.onFontSize(size) } }
     @JavascriptInterface fun onNav(reqId: Int, json: String) {
         val items = runCatching {
             val a = JSONArray(json)
@@ -148,6 +151,7 @@ class ReaderWeb(context: Context) {
         override fun onSection(anchor: String, label: String) { listener?.onSection(anchor, label) }
         override fun onNav(reqId: Int, items: List<Pair<String, String>>) { navCallbacks.remove(reqId)?.invoke(items) }
         override fun onActivity() { listener?.onActivity() }
+        override fun onFontSize(size: Int) { listener?.onFontSize(size) }
     }
     private val navCallbacks = mutableMapOf<Int, (List<Pair<String, String>>) -> Unit>()
     private var navSeq = 0

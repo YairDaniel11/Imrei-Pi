@@ -7,7 +7,7 @@
  * Native → JS:  SiduriReader.open(params), .setDisplay(display), .page(dir),
  *               .scrollBy(px), .jump(anchor), .autoscroll(on), .setSpeed(level)
  * JS → native:  SiduriHost.onLoaded(title, navJson), .onError(msg),
- *               .onTapCenter(), .onAutoscroll(on), .onSection(anchor, label), .onActivity()
+ *               .onTapCenter(), .onAutoscroll(on), .onSection(anchor, label), .onActivity(), .onFontSize(n)
  */
 (function (global) {
   'use strict';
@@ -354,11 +354,40 @@
 
   /* ────────────── taps: top quarter = page back, bottom quarter = page on, middle = menu ────────────── */
   var touchStart = null;
+  // Pinch to change the font size; the reading position is kept. The new size is saved by the app.
+  var pinch = null, noClickUntil = 0;
+  function dist(t) { var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY; return Math.sqrt(dx * dx + dy * dy); }
+  function onPinchStart(e) {
+    if (e.touches.length !== 2) return;
+    var sc = scroller();
+    pinch = { d0: dist(e.touches), fs0: state.display.fontSize, fs: state.display.fontSize,
+      ratio: sc.scrollHeight > 0 ? sc.scrollTop / sc.scrollHeight : 0 };
+  }
+  function onPinchMove(e) {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    var fs = Math.max(12, Math.min(60, Math.round(pinch.fs0 * dist(e.touches) / pinch.d0)));
+    if (fs === pinch.fs) return;
+    pinch.fs = fs;
+    state.display.fontSize = fs;
+    applyCss();
+    var sc = scroller();
+    sc.scrollTop = pinch.ratio * sc.scrollHeight;
+  }
+  function onPinchEnd(e) {
+    if (!pinch || e.touches.length > 1) return;
+    noClickUntil = performance.now() + 400;
+    if (pinch.fs !== pinch.fs0) call('onFontSize', pinch.fs);
+    pinch = null;
+  }
+
   function onClick(e) {
     var t = e.target;
     if (t.closest && t.closest('summary, a, button, details > summary *')) return;
     var y = e.clientY, h = global.innerHeight;
+    if (performance.now() < noClickUntil) return;  // the end of a pinch
     if (state.auto) { holdUntil = 0; call('onTapCenter'); return; }
+    if (state.display.tapPage === false) { call('onTapCenter'); return; }
     if (y < h * 0.22) page(-1);
     else if (y > h * 0.78) page(1);
     else call('onTapCenter');
@@ -440,6 +469,10 @@
     global.addEventListener('scroll', onScroll, { passive: true });
     doc.addEventListener('touchstart', function () { if (state.auto) holdUntil = Infinity; activity(); }, { passive: true });
     doc.addEventListener('touchend', function () { if (state.auto) holdUntil = performance.now() + 600; }, { passive: true });
+    doc.addEventListener('touchstart', onPinchStart, { passive: true });
+    doc.addEventListener('touchmove', onPinchMove, { passive: false });
+    doc.addEventListener('touchend', onPinchEnd, { passive: true });
+    doc.addEventListener('touchcancel', onPinchEnd, { passive: true });
     doc.addEventListener('keydown', function (e) {
       if (e.key === 'PageDown' || e.key === ' ') { page(1); e.preventDefault(); }
       else if (e.key === 'PageUp') { page(-1); e.preventDefault(); }

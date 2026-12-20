@@ -56,7 +56,9 @@ data class AppSettings(
     val tehillimReminder: Boolean = false,
     val tehillimReminderMin: Int = 20 * 60,
     // מקשים
-    val volumeKeysPage: Boolean = true,
+    val volumeKeysPage: Boolean = true,    // legacy; replaced by volumeKeys
+    val volumeKeys: String = "page",       // page | speed (autoscroll faster/slower) | off
+    val tapPage: Boolean = true,           // tapping the top / bottom of the prayer turns the page
     val keyScrollLines: Int = 3,           // lines per D-pad up/down press
     val digitSpeedKeys: Boolean = true,    // 1-9 = autoscroll speed, 0 = stop
     // תוכן
@@ -180,6 +182,8 @@ object Keys {
     val margin = intPreferencesKey("margin")
     val keepScreenOn = booleanPreferencesKey("keepScreenOn")
     val volumeKeysPage = booleanPreferencesKey("volumeKeysPage")
+    val volumeKeys = stringPreferencesKey("volumeKeys")
+    val tapPage = booleanPreferencesKey("tapPage")
     val fontFile = stringPreferencesKey("fontFile")
     val fullScreen = booleanPreferencesKey("fullScreen")
     val dynamicColor = booleanPreferencesKey("dynamicColor")
@@ -235,6 +239,8 @@ private fun Preferences.toSettings(): AppSettings {
         margin = this[Keys.margin] ?: d.margin,
         keepScreenOn = this[Keys.keepScreenOn] ?: d.keepScreenOn,
         volumeKeysPage = this[Keys.volumeKeysPage] ?: d.volumeKeysPage,
+        volumeKeys = this[Keys.volumeKeys] ?: if (this[Keys.volumeKeysPage] == false) "off" else d.volumeKeys,
+        tapPage = this[Keys.tapPage] ?: d.tapPage,
         fontFile = this[Keys.fontFile] ?: d.fontFile,
         fullScreen = this[Keys.fullScreen] ?: d.fullScreen,
         dynamicColor = this[Keys.dynamicColor] ?: d.dynamicColor,
@@ -311,6 +317,8 @@ class SettingsRepo(private val context: Context) {
             p[Keys.margin] = s.margin
             p[Keys.keepScreenOn] = s.keepScreenOn
             p[Keys.volumeKeysPage] = s.volumeKeysPage
+            p[Keys.volumeKeys] = s.volumeKeys
+            p[Keys.tapPage] = s.tapPage
             p[Keys.fontFile] = s.fontFile
             p[Keys.fullScreen] = s.fullScreen
             p[Keys.dynamicColor] = s.dynamicColor

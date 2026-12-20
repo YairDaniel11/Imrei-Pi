@@ -139,6 +139,10 @@ fun PrayerScreen(
             override fun onAutoscroll(on: Boolean) { auto = on }
             override fun onSection(anchor: String, label: String) { sectionAnchor = anchor; section = label }
             override fun onActivity() { poke() }
+            override fun onFontSize(size: Int) {
+                overrides = overrides.copy(fontSize = null)
+                scope.launch { repo.update { it.copy(fontSize = size) } }
+            }
         }
         onDispose {
             reader.listener = null
@@ -173,8 +177,23 @@ fun PrayerScreen(
             val down = e.action == KeyEvent.ACTION_DOWN
             val digit = e.keyCode - KeyEvent.KEYCODE_0
             when {
-                e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN -> if (eff.volumeKeysPage) { if (down) reader.page(1); true } else false
-                e.keyCode == KeyEvent.KEYCODE_VOLUME_UP -> if (eff.volumeKeysPage) { if (down) reader.page(-1); true } else false
+                e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || e.keyCode == KeyEvent.KEYCODE_VOLUME_UP -> {
+                    val upKey = e.keyCode == KeyEvent.KEYCODE_VOLUME_UP
+                    when (eff.volumeKeys) {
+                        "page" -> { if (down) reader.page(if (upKey) -1 else 1); true }
+                        // up: faster (starts the scrolling); down: slower, and stops below 1
+                        "speed" -> {
+                            if (down) {
+                                if (upKey) { if (auto) setSpeedAndRun((eff.scrollSpeed + 1).coerceAtMost(10)) else setSpeedAndRun(eff.scrollSpeed) }
+                                else if (!auto) Unit
+                                else if (eff.scrollSpeed <= 1) reader.autoscroll(false)
+                                else setSpeedAndRun(eff.scrollSpeed - 1)
+                            }
+                            true
+                        }
+                        else -> false
+                    }
+                }
                 e.keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> { if (down) reader.scrollLines(eff.keyScrollLines); true }
                 e.keyCode == KeyEvent.KEYCODE_DPAD_UP -> { if (down) reader.scrollLines(-eff.keyScrollLines); true }
                 e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || e.keyCode == KeyEvent.KEYCODE_PAGE_DOWN -> { if (down) reader.page(1); true }
