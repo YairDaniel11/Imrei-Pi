@@ -92,6 +92,17 @@ fun ZmanimScreen(settings: AppSettings, repo: SettingsRepo, onBack: () -> Unit) 
                     }
                     Divider()
                 }
+                item {
+                    Text(
+                        "הזמנים אינם מדוייקים ואין לסמוך עליהם בצמצום",
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                    Divider()
+                }
                 items(list) { z ->
                     val past = offset == 0L && z.time.before(now)
                     Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
