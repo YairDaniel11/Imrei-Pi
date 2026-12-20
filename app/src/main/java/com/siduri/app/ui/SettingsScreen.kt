@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
@@ -134,6 +135,7 @@ fun SettingsScreen(
     var fontDialog by remember { mutableStateOf(false) }
     var showPreview by rememberSaveable { mutableStateOf(true) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var alertPick by remember { mutableStateOf(false) }
 
     val locPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) locate(context) { loc -> save { it.withLocation(loc) }; scope.launch { Scheduler.rescheduleAll(context) } }
@@ -233,6 +235,13 @@ fun SettingsScreen(
             SwitchRow("רטט כשאין תזוזה", s.alert, sub = "אם לא גללת זמן מה (או שהגלילה האוטומטית הגיעה לסוף ולא יצאת), הטלפון ירטוט עד שתזיז. אפשר גם להפעיל מהסרגל.",
                 icon = Icons.Filled.Vibration) { v -> save { it.copy(alert = v) } }
             Divider()
+            ChoiceRow("באילו תפילות", listOf(true to "בכולן", false to "בתפילות נבחרות"), s.alertAll) { v -> save { it.copy(alertAll = v) } }
+            if (!s.alertAll) {
+                Divider()
+                LinkRow("בחירת תפילות", if (s.alertPrayers.isEmpty()) "לא נבחרו" else
+                    com.siduri.app.prayer.allPrayers(s).filter { it.id in s.alertPrayers }.joinToString(", ") { it.title }) { alertPick = true }
+            }
+            Divider()
             StepperRow("אחרי כמה דקות", "${s.alertMinutes}", icon = Icons.Filled.Timer,
                 onMinus = { save { it.copy(alertMinutes = (it.alertMinutes - 1).coerceAtLeast(1)) } },
                 onPlus = { save { it.copy(alertMinutes = (it.alertMinutes + 1).coerceAtMost(30)) } })
@@ -302,6 +311,24 @@ fun SettingsScreen(
 
     }
 
+    if (alertPick) AlertDialog(
+        onDismissRequest = { alertPick = false },
+        confirmButton = { TextButton(onClick = { alertPick = false }) { Text("סיום") } },
+        title = { Text("שמירת ערנות בתפילות") },
+        text = {
+            LazyColumn {
+                items(com.siduri.app.prayer.allPrayers(s)) { p ->
+                    val on = p.id in s.alertPrayers
+                    Row(Modifier.fillMaxWidth().clickable {
+                        save { it.copy(alertPrayers = if (on) it.alertPrayers - p.id else it.alertPrayers + p.id) }
+                    }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(checked = on, onCheckedChange = null)
+                        Text(p.title, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        },
+    )
     if (cityDialog) {
         AlertDialog(
             onDismissRequest = { cityDialog = false },

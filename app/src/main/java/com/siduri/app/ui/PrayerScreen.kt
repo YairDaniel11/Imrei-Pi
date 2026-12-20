@@ -83,6 +83,8 @@ import com.siduri.app.MainActivity
 import com.siduri.app.Screen
 import com.siduri.app.data.AppSettings
 import com.siduri.app.data.SettingsRepo
+import com.siduri.app.data.alertFor
+import com.siduri.app.data.toggleAlertFor
 import com.siduri.app.prayer.DayModel
 import kotlinx.coroutines.launch
 
@@ -213,8 +215,9 @@ fun PrayerScreen(
     // vibrate until the user moves, for at most alertSeconds. Runs only while the app is in front.
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(screen, eff.alert, eff.alertMinutes, eff.alertSeconds, auto) {
-        if (!eff.alert || auto) return@LaunchedEffect
+    val alertOn = eff.alertFor(screen.prayer.id)
+    LaunchedEffect(screen, alertOn, eff.alertMinutes, eff.alertSeconds, auto) {
+        if (!alertOn || auto) return@LaunchedEffect
         val clock = AlertClock(eff.alertMinutes * 60_000L, eff.alertSeconds * 1000L, SystemClock.elapsedRealtime())
         alertClock = clock
         val buzz = Buzzer(context)
@@ -254,11 +257,12 @@ fun PrayerScreen(
                 fontSize = eff.fontSize,
                 speed = eff.scrollSpeed,
                 dark = dark,
-                alert = eff.alert,
+                alert = alertOn,
                 onAlert = {
-                    val v = !eff.alert
-                    save { it.copy(alert = v) }
-                    Toast.makeText(context, if (v) "שמירת ערנות פעילה" else "שמירת ערנות כבויה", Toast.LENGTH_SHORT).show()
+                    val v = !alertOn
+                    val ids = com.siduri.app.prayer.allPrayers(settings).map { it.id }
+                    save { it.toggleAlertFor(screen.prayer.id, ids) }
+                    Toast.makeText(context, if (v) "שמירת ערנות פעילה בתפילה זו" else "שמירת ערנות כבויה בתפילה זו", Toast.LENGTH_SHORT).show()
                 },
                 hasNav = nav.isNotEmpty(),
                 onBack = onBack,

@@ -45,6 +45,8 @@ data class AppSettings(
     val alert: Boolean = false,
     val alertMinutes: Int = 3,
     val alertSeconds: Int = 5,
+    val alertAll: Boolean = true,              // false: only the prayers in alertPrayers
+    val alertPrayers: Set<String> = emptySet(),
     // תהילים יומי
     val tehillimMode: String = "month",    // month | week | books | chapters
     val tehillimPerDay: Int = 5,           // for "chapters"
@@ -186,6 +188,8 @@ object Keys {
     val gender = stringPreferencesKey("gender")
     val alertMinutes = intPreferencesKey("alertMinutes")
     val alertSeconds = intPreferencesKey("alertSeconds")
+    val alertAll = booleanPreferencesKey("alertAll")
+    val alertPrayers = stringPreferencesKey("alertPrayers")
     val tehillimMode = stringPreferencesKey("tehillimMode")
     val tehillimPerDay = intPreferencesKey("tehillimPerDay")
     val tehillimStart = longPreferencesKey("tehillimStart")
@@ -237,6 +241,8 @@ private fun Preferences.toSettings(): AppSettings {
         gender = this[Keys.gender] ?: d.gender,
         alertMinutes = this[Keys.alertMinutes] ?: d.alertMinutes,
         alertSeconds = this[Keys.alertSeconds] ?: d.alertSeconds,
+        alertAll = this[Keys.alertAll] ?: d.alertAll,
+        alertPrayers = this[Keys.alertPrayers]?.let { strList(it).toSet() } ?: d.alertPrayers,
         tehillimMode = this[Keys.tehillimMode] ?: d.tehillimMode,
         tehillimPerDay = this[Keys.tehillimPerDay] ?: d.tehillimPerDay,
         tehillimStart = this[Keys.tehillimStart] ?: d.tehillimStart,
@@ -309,6 +315,8 @@ class SettingsRepo(private val context: Context) {
             p[Keys.gender] = s.gender
             p[Keys.alertMinutes] = s.alertMinutes
             p[Keys.alertSeconds] = s.alertSeconds
+            p[Keys.alertAll] = s.alertAll
+            p[Keys.alertPrayers] = JSONArray(s.alertPrayers.toList()).toString()
             p[Keys.tehillimMode] = s.tehillimMode
             p[Keys.tehillimPerDay] = s.tehillimPerDay
             p[Keys.tehillimStart] = s.tehillimStart
@@ -335,3 +343,14 @@ class SettingsRepo(private val context: Context) {
         }
     }
 }
+
+/** Whether שמירת ערנות runs in this prayer. */
+fun AppSettings.alertFor(prayerId: String): Boolean = alert && (alertAll || prayerId in alertPrayers)
+
+/** The toolbar switch: turns שמירת ערנות on or off for one prayer, keeping the others as they were. */
+fun AppSettings.toggleAlertFor(prayerId: String, allIds: List<String>): AppSettings =
+    if (alertFor(prayerId)) {
+        if (alertAll) copy(alertAll = false, alertPrayers = allIds.toSet() - prayerId) else copy(alertPrayers = alertPrayers - prayerId)
+    } else {
+        if (!alert) copy(alert = true, alertAll = false, alertPrayers = setOf(prayerId)) else copy(alertPrayers = alertPrayers + prayerId)
+    }

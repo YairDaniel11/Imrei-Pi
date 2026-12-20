@@ -1,6 +1,8 @@
 package com.siduri.app
 
 import com.siduri.app.prayer.isPurimFor
+import com.siduri.app.data.alertFor
+import com.siduri.app.data.toggleAlertFor
 import com.siduri.app.zmanim.ZmanimCalc
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -15,5 +17,17 @@ class PurimTest {
         assertEquals(listOf(true, false, true), listOf("fourteenth", "fifteenth", "both").map { isPurimFor(d14, it) })
         assertEquals(listOf(false, true, true), listOf("fourteenth", "fifteenth", "both").map { isPurimFor(d15, it) })
         assertEquals(false, isPurimFor(adarI, "both"))
+    }
+}
+
+class AlertForTest {
+    @org.junit.Test fun perPrayer() {
+        val ids = listOf("svc:shacharit", "svc:mincha", "svc:maariv")
+        var s = com.siduri.app.data.AppSettings(alert = true)
+        org.junit.Assert.assertTrue(s.alertFor("svc:mincha"))
+        s = s.toggleAlertFor("svc:mincha", ids)  // off for mincha only
+        org.junit.Assert.assertEquals(listOf(true, false, true), ids.map { s.alertFor(it) })
+        s = com.siduri.app.data.AppSettings(alert = false).toggleAlertFor("svc:maariv", ids)  // on for maariv only
+        org.junit.Assert.assertEquals(listOf(false, false, true), ids.map { s.alertFor(it) })
     }
 }
