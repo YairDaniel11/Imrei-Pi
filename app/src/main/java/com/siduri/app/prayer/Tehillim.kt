@@ -50,16 +50,26 @@ object Tehillim {
         }.also { cache = it }
     }
 
-    /** Weekdays (not Shabbat or Yom Tov) from start up to, not including, date. */
-    fun countDays(start: LocalDate, date: LocalDate, israel: Boolean): Int {
+    /**
+     * Counted days from start up to, not including, date. A day counts when its weekday is in [days]
+     * (1 = Sunday … 7 = Shabbat); a Yom Tov on a weekday counts only with [yomTov].
+     */
+    fun countDays(start: LocalDate, date: LocalDate, israel: Boolean,
+                  days: Set<Int> = setOf(1, 2, 3, 4, 5, 6), yomTov: Boolean = false): Int {
         if (!date.isAfter(start)) return 0
         var n = 0
         var d = start
         while (d.isBefore(date)) {
-            if (!isAssurBemelacha(d, israel)) n++
+            if (counts(d, israel, days, yomTov)) n++
             d = d.plusDays(1)
         }
         return n
+    }
+
+    fun counts(d: LocalDate, israel: Boolean, days: Set<Int>, yomTov: Boolean): Boolean {
+        val dow = d.dayOfWeek.value % 7 + 1
+        if (dow != 7 && isAssurBemelacha(d, israel)) return yomTov
+        return dow in days
     }
 
     /** Today's portion and a short label for it. */
@@ -71,12 +81,12 @@ object Tehillim {
                 "יום ${WEEK_NAMES[i]}" to WEEK[i]
             }
             "books" -> {
-                val i = countDays(start, date, israel) % 5
+                val i = countDays(start, date, israel, s.tehillimDays, s.tehillimYomTov) % 5
                 "ספר ${BOOK_NAMES[i]}" to BOOKS[i]
             }
             "chapters" -> {
                 val n = s.tehillimPerDay.coerceIn(1, 150)
-                val first = (countDays(start, date, israel).toLong() * n % 150).toInt()
+                val first = (countDays(start, date, israel, s.tehillimDays, s.tehillimYomTov).toLong() * n % 150).toInt()
                 val list = (0 until n).map { Seg((first + it) % 150 + 1) }
                 "פרקים ${hebNum(list.first().ch)}–${hebNum(list.last().ch)}" to list
             }

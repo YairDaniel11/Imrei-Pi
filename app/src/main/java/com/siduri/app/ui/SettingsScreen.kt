@@ -580,6 +580,7 @@ private fun locate(context: Context, onLocation: (Location) -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun TehillimSettings(s: AppSettings, save: ((AppSettings) -> AppSettings) -> Unit) {
     val today = remember { java.time.LocalDate.now() }
@@ -599,7 +600,23 @@ private fun TehillimSettings(s: AppSettings, save: ((AppSettings) -> AppSettings
         Divider()
     }
     if (s.tehillimMode == "chapters" || s.tehillimMode == "books") {
-        LinkRow("להתחיל מחדש מהיום", "שבת וימים טובים לא נספרים", icon = Icons.Filled.Replay) {
+        Text("ימים שבהם אומרים", modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp))
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+        ) {
+            listOf("א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "שבת").forEachIndexed { i, name ->
+                val d = i + 1
+                Chip(name, d in s.tehillimDays) {
+                    save { it.copy(tehillimDays = if (d in it.tehillimDays) (it.tehillimDays - d).ifEmpty { it.tehillimDays } else it.tehillimDays + d) }
+                }
+            }
+        }
+        SwitchRow("גם ביום טוב", s.tehillimYomTov, sub = "יום טוב שחל בימי החול") { v ->
+            save { it.copy(tehillimYomTov = v) }
+        }
+        Divider()
+        LinkRow("להתחיל מחדש מהיום", "רק הימים שנבחרו נספרים", icon = Icons.Filled.Replay) {
             save { it.copy(tehillimStart = today.toEpochDay()) }
         }
         Divider()

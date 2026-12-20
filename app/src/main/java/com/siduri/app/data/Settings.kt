@@ -50,6 +50,8 @@ data class AppSettings(
     // תהילים יומי
     val tehillimMode: String = "month",    // month | week | books | chapters
     val tehillimPerDay: Int = 5,           // for "chapters"
+    val tehillimDays: Set<Int> = setOf(1, 2, 3, 4, 5, 6),  // days counted in books/chapters: 1 = Sunday … 7 = Shabbat
+    val tehillimYomTov: Boolean = false,   // count Yom Tov days (on a weekday) too
     val tehillimStart: Long = 0,           // epoch day the books/chapters cycle starts (0 = not set)
     val tehillimReminder: Boolean = false,
     val tehillimReminderMin: Int = 20 * 60,
@@ -193,6 +195,8 @@ object Keys {
     val tehillimMode = stringPreferencesKey("tehillimMode")
     val tehillimPerDay = intPreferencesKey("tehillimPerDay")
     val tehillimStart = longPreferencesKey("tehillimStart")
+    val tehillimDays = stringPreferencesKey("tehillimDays")
+    val tehillimYomTov = booleanPreferencesKey("tehillimYomTov")
     val tehillimReminder = booleanPreferencesKey("tehillimReminder")
     val tehillimReminderMin = intPreferencesKey("tehillimReminderMin")
     val reminderSound = stringPreferencesKey("reminderSound")
@@ -246,6 +250,8 @@ private fun Preferences.toSettings(): AppSettings {
         tehillimMode = this[Keys.tehillimMode] ?: d.tehillimMode,
         tehillimPerDay = this[Keys.tehillimPerDay] ?: d.tehillimPerDay,
         tehillimStart = this[Keys.tehillimStart] ?: d.tehillimStart,
+        tehillimDays = this[Keys.tehillimDays]?.let { strList(it).mapNotNull { x -> x.toIntOrNull() }.toSet() } ?: d.tehillimDays,
+        tehillimYomTov = this[Keys.tehillimYomTov] ?: d.tehillimYomTov,
         tehillimReminder = this[Keys.tehillimReminder] ?: d.tehillimReminder,
         tehillimReminderMin = this[Keys.tehillimReminderMin] ?: d.tehillimReminderMin,
         reminderSound = this[Keys.reminderSound] ?: d.reminderSound,
@@ -320,6 +326,8 @@ class SettingsRepo(private val context: Context) {
             p[Keys.tehillimMode] = s.tehillimMode
             p[Keys.tehillimPerDay] = s.tehillimPerDay
             p[Keys.tehillimStart] = s.tehillimStart
+            p[Keys.tehillimDays] = JSONArray(s.tehillimDays.sorted().map { it.toString() }).toString()
+            p[Keys.tehillimYomTov] = s.tehillimYomTov
             p[Keys.tehillimReminder] = s.tehillimReminder
             p[Keys.tehillimReminderMin] = s.tehillimReminderMin
             p[Keys.reminderSound] = s.reminderSound

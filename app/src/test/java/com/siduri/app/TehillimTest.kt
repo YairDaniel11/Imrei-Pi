@@ -41,4 +41,12 @@ class TehillimTest {
         val w = Tehillim.portion(s.copy(tehillimPerDay = 100), start.plusDays(1), true).second.map { it.ch }
         assertEquals(101, w.first()); assertEquals(50, w.last())
     }
+
+    @Test fun shabbatCountedWhenChosen() {
+        val start = LocalDate.of(2026, 12, 17)  // Thursday
+        val s = AppSettings(tehillimMode = "chapters", tehillimPerDay = 10, tehillimStart = start.toEpochDay(),
+            tehillimDays = (1..7).toSet())
+        // Thu, Fri, Shabbat counted: Sunday starts at chapter 31
+        assertEquals(31, Tehillim.portion(s, start.plusDays(3), true).second.first().ch)
+    }
 }
