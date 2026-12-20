@@ -12,6 +12,8 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
@@ -78,18 +80,23 @@ private fun Card(content: @Composable () -> Unit, onClick: Intent) {
 
 @Composable
 private fun PrayerCard(context: Context, label: String, title: String, sub: String, prayerId: String?) {
+    val size = LocalSize.current
+    val k = (minOf(size.width.value / 110f, size.height.value / 80f)).coerceIn(1f, 2.2f)
     Card(onClick = openIntent(context, prayerId), content = {
-        Text(label, style = TextStyle(color = Sub, fontSize = 11.sp, textAlign = TextAlign.Center), modifier = GlanceModifier.fillMaxWidth())
-        Text(title, style = TextStyle(color = Accent, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+        Text(label, style = TextStyle(color = Sub, fontSize = (11 * k).sp, textAlign = TextAlign.Center), modifier = GlanceModifier.fillMaxWidth())
+        Text(title, style = TextStyle(color = Accent, fontSize = (22 * k).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
             modifier = GlanceModifier.fillMaxWidth(), maxLines = 1)
         if (sub.isNotBlank()) {
-            Text(sub, style = TextStyle(color = Fg, fontSize = 12.sp, textAlign = TextAlign.Center), modifier = GlanceModifier.fillMaxWidth(), maxLines = 2)
+            Text(sub, style = TextStyle(color = Fg, fontSize = (12 * k).sp, textAlign = TextAlign.Center), modifier = GlanceModifier.fillMaxWidth(), maxLines = 2)
         }
     })
 }
 
 /** Tap to open the prayer of this hour. */
 class CurrentPrayerWidget : GlanceAppWidget() {
+    // lay out for the size the widget actually has, not the smallest one
+    override val sizeMode: SizeMode = SizeMode.Exact
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val s = SettingsRepo(context).get()
         val day = DayModel.compute(s)
@@ -105,6 +112,7 @@ class CurrentPrayerWidget : GlanceAppWidget() {
 /** A prayer the user picked when adding the widget. */
 class CustomPrayerWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val s = SettingsRepo(context).get()
@@ -113,9 +121,9 @@ class CustomPrayerWidget : GlanceAppWidget() {
             val prefs = currentState<Preferences>()
             val p = prefs[PRAYER_KEY]?.let { com.siduri.app.prayer.findPrayer(s, it) }
             when {
-                p == null -> PrayerCard(context, "סידור", "בחרו תפילה", "", null)
+                p == null -> PrayerCard(context, "אמרי פי", "בחרו תפילה", "", null)
                 day.restDay || day.isForbidden(p) -> PrayerCard(context, p.title, "שבת שלום", "", null)
-                else -> PrayerCard(context, "סידור", p.title, "", p.id)
+                else -> PrayerCard(context, "אמרי פי", p.title, "", p.id)
             }
         }
     }
@@ -127,6 +135,9 @@ class CustomPrayerWidget : GlanceAppWidget() {
 
 /** Today's zmanim; the next one is highlighted. */
 class ZmanimWidget : GlanceAppWidget() {
+    // lay out for the size the widget actually has, not the smallest one
+    override val sizeMode: SizeMode = SizeMode.Exact
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val s = SettingsRepo(context).get()
         val day = DayModel.compute(s)
@@ -145,47 +156,46 @@ private fun ZmanimContent(
     rows: List<Triple<ZmanKey, String, Boolean>>,
     next: ZmanKey?,
 ) {
+    val size = LocalSize.current
+    // two columns when wide; text grows with the room there is
+    val cols = if (size.width.value >= 300f && rows.size > 6) 2 else 1
+    val perCol = (rows.size + cols - 1) / cols
+    val rowH = ((size.height.value - 30f) / perCol).coerceAtLeast(14f)
+    val fs = (rowH * 0.62f).coerceIn(12f, minOf(20f, size.width.value / cols / 11f).coerceAtLeast(12f))
     Column(
         modifier = GlanceModifier.fillMaxSize().background(Bg).cornerRadius(14.dp).padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
         Text(
             "${day.hebrewDate} · ${day.place.name}",
-            style = TextStyle(color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+            style = TextStyle(color = Accent, fontSize = (fs + 1).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
             modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity(openIntent(context, null))),
             maxLines = 1,
         )
         Spacer(GlanceModifier.height(2.dp))
-        LazyColumn {
-            items(rows) { (k, t, past) ->
-                val isNext = k == next
-                Row(GlanceModifier.fillMaxWidth().padding(vertical = 1.dp)) {
-                    // Text order follows the system layout direction; align each cell to the right for Hebrew.
-                    Text(
-                        t,
-                        style = TextStyle(color = if (isNext) Accent else if (past) Sub else Fg, fontSize = 13.sp,
-                            fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Left),
-                        modifier = GlanceModifier.defaultWeight(),
-                    )
-                    Text(
-                        k.label,
-                        style = TextStyle(color = if (isNext) Accent else if (past) Sub else Fg, fontSize = 13.sp,
-                            fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Right),
-                        modifier = GlanceModifier.defaultWeight(),
-                    )
+        if (cols == 1) {
+            LazyColumn(GlanceModifier.fillMaxWidth()) {
+                items(rows) { r -> ZmanRow(r, r.first == next, fs) }
+            }
+        } else {
+            Row(GlanceModifier.fillMaxSize()) {
+                for (c in 0 until cols) {  // the first half comes first in the reading direction
+                    Column(GlanceModifier.defaultWeight().padding(horizontal = 4.dp)) {
+                        rows.drop(c * perCol).take(perCol).forEach { r -> ZmanRow(r, r.first == next, fs) }
+                    }
                 }
             }
         }
     }
 }
 
-class CurrentPrayerWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = CurrentPrayerWidget()
-}
-
-class CustomPrayerWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = CustomPrayerWidget()
-}
-
-class ZmanimWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = ZmanimWidget()
+@Composable
+private fun ZmanRow(r: Triple<ZmanKey, String, Boolean>, isNext: Boolean, fs: Float) {
+    val (k, t, past) = r
+    val style = TextStyle(color = if (isNext) Accent else if (past) Sub else Fg, fontSize = fs.sp,
+        fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal)
+    Row(GlanceModifier.fillMaxWidth().padding(vertical = 1.dp)) {
+        // Text order follows the system layout direction; align each cell to the right for Hebrew.
+        Text(t, style = style.copy(textAlign = TextAlign.Left), modifier = GlanceModifier.defaultWeight(), maxLines = 1)
+        Text(k.label, style = style.copy(textAlign = TextAlign.Right), modifier = GlanceModifier.defaultWeight(), maxLines = 1)
+    }
 }

@@ -77,6 +77,21 @@ function load() {
     const r = await R._build({ custom: { title: 'תהילים', text } });
     n++; if (r.nav.length !== 3 || r.html.split('s-line').length - 1 !== T[0].length + T[1].length + T[2].length) { fails++; console.log('FAIL tehillim render', r.nav.length); }
   }
+  // ואתה קדוש: only מוצאי שבת (not before a week with יום טוב), פורים night
+  {
+    const H = w.hebcal;
+    const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const purim = iso(new H.HDate(14, H.HDate.isLeapYear(5787) ? 'Adar II' : 'Adar', 5787).greg());
+    const pesach = new H.HDate(15, 'Nisan', 5787).greg();
+    let sunBefore = new Date(pesach); while (sunBefore.getDay() !== 0) sunBefore = new Date(sunBefore.getTime() - 864e5);
+    const cases = [['2026-12-20', true], ['2026-12-22', false], ['2026-12-24', false], [purim, true], [iso(sunBefore), false]];
+    for (const nu of ['ashkenaz', 'sfard', 'edot_mizrach']) for (const [d, want] of cases) {
+      const r = await R._build({ service: 'maariv', nusach: nu, date: d, isInIsrael: true });
+      const has = r.nav.some(x => x.label === 'ואתה קדוש');
+      n++; if (has !== want) { fails++; console.log('FAIL kadosh', nu, d, 'has', has); }
+    }
+    console.log('kadosh checked; purim', purim, 'sunday before pesach', iso(sunBefore));
+  }
   // heading navigation API exists
   n++; if (typeof R.heading !== 'function' || typeof R.showSample !== 'function') { fails++; console.log('FAIL api'); }
   console.log(`${n - fails}/${n} passed`);

@@ -81,6 +81,16 @@
 
   /* ────────────── building a prayer ────────────── */
   // Resolves to { html, nav, title }.
+  // מוצאי שבת before a week with a יום טוב: no ויהי נעם / ואתה קדוש
+  function yomTovInWeek(date, il) {
+    try {
+      var H = global.hebcal, start = new H.HDate(date), end = new H.HDate(new Date(date.getTime() + 6 * 864e5));
+      var evs = H.HebrewCalendar.calendar({ start: start, end: end, il: il });
+      for (var i = 0; i < evs.length; i++) if (evs[i].getFlags() & H.flags.CHAG) return true;
+    } catch (e) { /* keep the default */ }
+    return false;
+  }
+
   function build(p) {
     var S = global.SiduronServices, E = global.SiduronExtras, C = global.SiduronCalendar;
     var nusach = p.nusach || 'edot_mizrach';
@@ -89,6 +99,7 @@
       withMinyan: p.withMinyan !== false, purimDate: p.purimDate || 'fourteenth',
     };
     var flags = C.flagsFor(parseDate(p.date), ctx);
+    if (flags.flags.indexOf('motzaei_shabbat') >= 0 && yomTovInWeek(parseDate(p.date), ctx.isInIsrael)) flags.flags.push('yomtov_in_week');
 
     if (p.custom) return Promise.resolve(buildCustom(p.custom));
 

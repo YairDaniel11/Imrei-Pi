@@ -216,6 +216,10 @@ fun SettingsScreen(
             Divider()
             ChoiceRow("תפילה", listOf(true to "עם מניין", false to "ביחידות"), s.withMinyan) { v -> save { it.copy(withMinyan = v) } }
             Divider()
+            ChoiceRow("פורים", listOf("fourteenth" to "י״ד", "fifteenth" to "ט״ו (מוקפות)", "both" to "שניהם"), s.purimDate) { v ->
+                save { it.copy(purimDate = v) }
+            }
+            Divider()
             SwitchRow("גלילה אוטומטית בפתיחת תפילה", s.autoScroll) { v -> save { it.copy(autoScroll = v) } }
             Divider()
             StepperRow("מהירות גלילה", "${s.scrollSpeed}", icon = Icons.Filled.Speed,
@@ -278,14 +282,22 @@ fun SettingsScreen(
         }
 
         if (tab == 7) group(null, key = "אודות") {
-            Text(
-                "טקסטי התפילה והמנוע ההלכתי: siduron_plugin (Y-PLONI) המבוסס על smart-siddur ו-@hebcal/core. " +
-                    "זמני היום: KosherJava Zmanim (LGPL). גופנים: Google Fonts (OFL) ו-Culmus (GPL).",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(12.dp),
-            )
+            Column(Modifier.padding(12.dp)) {
+                Text("אמרי פי · גרסה ${com.siduri.app.BuildConfig.VERSION_NAME}", fontWeight = FontWeight.Bold)
+                Text(
+                    "טקסטי התפילה והמנוע: פרויקט אוצריא",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                Text(
+                    "(סידורון, smart-siddur, hebcal, KosherJava, תהילים מספריא, גופנים מ־Google Fonts ו־Culmus)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
+
     }
 
     if (cityDialog) {

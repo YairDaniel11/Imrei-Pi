@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">סידורי</string>
+    <string name="app_name">אמרי פי</string>
     <string name="widget_current">תפילה עכשיו</string>
     <string name="widget_custom">תפילה לבחירה</string>
     <string name="widget_zmanim">זמני היום</string>

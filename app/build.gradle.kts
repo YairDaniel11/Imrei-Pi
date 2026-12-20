@@ -12,8 +12,8 @@ android {
         applicationId = "com.siduri.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.4.0"
+        versionCode = 6
+        versionName = "0.5.0"
     }
 
     signingConfigs {
@@ -44,7 +44,7 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 
     // Prayer engine + texts fetched by tools/fetch-engine.sh (not stored in git).
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("engine"))

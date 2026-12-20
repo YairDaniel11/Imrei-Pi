@@ -58,6 +58,7 @@ data class AppSettings(
     // תוכן
     val nusach: String = "edot_mizrach",   // edot_mizrach | sfard | ashkenaz
     val withMinyan: Boolean = true,
+    val purimDate: String = "fourteenth",  // fourteenth | fifteenth (Shushan Purim, walled cities) | both
     val autoScroll: Boolean = false,
     val scrollSpeed: Int = 3,              // 1..10
     // מיקום
@@ -180,6 +181,7 @@ object Keys {
     val uiColor = stringPreferencesKey("uiColor")
     val clock = booleanPreferencesKey("clock")
     val alert = booleanPreferencesKey("alert")
+    val purimDate = stringPreferencesKey("purimDate")
     val alertMinutes = intPreferencesKey("alertMinutes")
     val alertSeconds = intPreferencesKey("alertSeconds")
     val tehillimMode = stringPreferencesKey("tehillimMode")
@@ -229,6 +231,7 @@ private fun Preferences.toSettings(): AppSettings {
         uiColor = this[Keys.uiColor] ?: if (this[Keys.dynamicColor] == true) "system" else d.uiColor,
         clock = this[Keys.clock] ?: d.clock,
         alert = this[Keys.alert] ?: d.alert,
+        purimDate = this[Keys.purimDate] ?: d.purimDate,
         alertMinutes = this[Keys.alertMinutes] ?: d.alertMinutes,
         alertSeconds = this[Keys.alertSeconds] ?: d.alertSeconds,
         tehillimMode = this[Keys.tehillimMode] ?: d.tehillimMode,
@@ -299,6 +302,7 @@ class SettingsRepo(private val context: Context) {
             p[Keys.uiColor] = s.uiColor
             p[Keys.clock] = s.clock
             p[Keys.alert] = s.alert
+            p[Keys.purimDate] = s.purimDate
             p[Keys.alertMinutes] = s.alertMinutes
             p[Keys.alertSeconds] = s.alertSeconds
             p[Keys.tehillimMode] = s.tehillimMode

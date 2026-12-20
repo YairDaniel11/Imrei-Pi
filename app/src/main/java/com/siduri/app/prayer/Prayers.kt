@@ -169,7 +169,7 @@ private fun allOrdered(settings: AppSettings, day: DayModel): List<Prayer> {
         main.add(if (day.current == "svc:mincha") main.size else 0, Prayers.byId("svc:slichot")!!)
     }
     val custom = settings.customPrayers.map { customPrayer(it) }
-    return main + custom + Prayers.tehillim.take(1) + seasonalExtras(day) + Prayers.extras.filterNot { it in seasonalExtras(day) } +
+    return main + custom + Prayers.tehillim.take(1) + seasonalExtras(day, settings) + Prayers.extras.filterNot { it in seasonalExtras(day, settings) } +
         Prayers.tehillim.drop(1)
 }
 
@@ -177,12 +177,12 @@ fun isOmerTonight(day: DayModel): Boolean =
     ZmanimCalc.jewishCalendar(day.nightDate, day.place.israel).dayOfOmer > 0
 
 /** Extras worth bringing to the top on their days. */
-private fun seasonalExtras(day: DayModel): List<Prayer> {
+private fun seasonalExtras(day: DayModel, settings: AppSettings): List<Prayer> {
     val jc = ZmanimCalc.jewishCalendar(day.dayDate, day.place.israel)
     val night = ZmanimCalc.jewishCalendar(day.nightDate, day.place.israel)
     val ids = mutableListOf<String>()
     if (jc.isChanukah || night.isChanukah) ids += "extra:hadlakat_ner_chanukah"
-    if (jc.isPurim) ids += "extra:megillat_esther"
+    if (isPurimFor(jc, settings.purimDate) || isPurimFor(night, settings.purimDate)) ids += "extra:megillat_esther"
     if (jc.yomTovIndex == com.kosherjava.zmanim.hebrewcalendar.JewishCalendar.TISHA_BEAV) {
         ids += "extra:megillat_eicha"; ids += "extra:kinot_tisha_beav"
     }
@@ -206,4 +206,15 @@ fun isSlichotDay(date: LocalDate, israel: Boolean): Boolean {
     if (date.dayOfWeek == DayOfWeek.SATURDAY) return false
     if (date == rhDate || date == rhDate.plusDays(1)) return false
     return true
+}
+
+/** Purim by the user's custom: the 14th, the 15th (walled cities), or both. Adar II in a leap year. */
+fun isPurimFor(jc: com.kosherjava.zmanim.hebrewcalendar.JewishCalendar, purimDate: String): Boolean {
+    val adar = if (jc.isJewishLeapYear) com.kosherjava.zmanim.hebrewcalendar.JewishDate.ADAR_II else com.kosherjava.zmanim.hebrewcalendar.JewishDate.ADAR
+    if (jc.jewishMonth != adar) return false
+    return when (jc.jewishDayOfMonth) {
+        14 -> purimDate != "fifteenth"
+        15 -> purimDate != "fourteenth"
+        else -> false
+    }
 }

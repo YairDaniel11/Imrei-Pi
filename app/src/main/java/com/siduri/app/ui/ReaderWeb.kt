@@ -67,6 +67,7 @@ fun openJson(s: AppSettings, c: ReaderColors, prayer: Prayer, date: LocalDate, i
     val o = JSONObject()
         .put("nusach", s.nusach)
         .put("withMinyan", s.withMinyan)
+        .put("purimDate", s.purimDate)
         .put("isInIsrael", israel)
         .put("date", date.toString())
         .put("autoscroll", autoscroll)
