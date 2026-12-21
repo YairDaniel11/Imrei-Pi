@@ -9,7 +9,7 @@ $A wait-for-device
 $A shell getprop ro.build.version.release
 $A logcat -c
 $A install -r "$APK" || exit 1
-shot() { $A shell screencap -p /sdcard/s.png && $A pull /sdcard/s.png "$OUT/$1.png" >/dev/null 2>&1; }
+shot() { $A shell screencap -p /data/local/tmp/s.png && $A pull /data/local/tmp/s.png "$OUT/$1.png" >/dev/null 2>&1; }
 alive() { $A shell ps | grep -c com.siduri.app; }
 pid() { $A shell ps | grep com.siduri.app | head -1 | awk '{print $2}'; }
 # the main thread's stack (and the others): shows where the app is stuck

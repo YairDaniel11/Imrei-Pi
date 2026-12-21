@@ -72,7 +72,8 @@ class MainActivity : Activity() {
         private set
     var theme: Theme = Themes.LIGHT
         private set
-    var ui: Ui = Ui(this, Themes.LIGHT, Themes.LIGHT.readerAccent)
+    /** Made in onCreate: a Ui reads the resources, which an activity has only once it is attached. */
+    lateinit var ui: Ui
         private set
 
     private val stack = ArrayList<Page>()
@@ -131,7 +132,7 @@ class MainActivity : Activity() {
     private fun applyTheme(): Boolean {
         val t = themeFor(settings)
         val accent = Themes.accent(t, settings.uiColor)
-        val changed = t != theme || accent != ui.accent
+        val changed = !::ui.isInitialized || t != theme || accent != ui.accent
         theme = t
         ui = Ui(this, t, accent)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(t.bg))
