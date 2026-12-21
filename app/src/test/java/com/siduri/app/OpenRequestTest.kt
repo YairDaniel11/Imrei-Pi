@@ -2,6 +2,7 @@ package com.siduri.app
 
 import com.siduri.app.data.AppSettings
 import com.siduri.app.prayer.OpenRequest
+import com.siduri.app.prayer.Prayers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
