@@ -1,0 +1,184 @@
+package com.siduri.app.ui
+
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import com.siduri.app.Catalog
+import com.siduri.app.Day
+import com.siduri.app.MainActivity
+import com.siduri.app.Siddur
+import com.siduri.app.Today
+import com.siduri.app.prayer.Tehillim
+import com.siduri.app.zmanim.ZmanimCalc
+
+/**
+ * The first page: the Hebrew date, the prayer of this hour in a large card, and everything
+ * else below it. Keys 1–9 open what the settings assign to them, 0 the prayer of this hour.
+ */
+class HomePage(act: MainActivity) : Page(act) {
+    private class Entry(val id: String, val title: String, val sub: String? = null)
+    private var builtFor: String = ""
+
+    private fun entries(day: Day): List<Entry> {
+        val out = ArrayList<Entry>()
+        for (svc in listOf(Siddur.SHACHARIT, Siddur.MINCHA, Siddur.MAARIV)) {
+            if (svc == day.current) continue
+            val sub = if (svc == Siddur.MAARIV) Catalog.nightLabel(day.nightFlags).ifEmpty { null } else null
+            out += Entry(svc, Siddur.SERVICE_NAMES[svc]!!, sub)
+        }
+        Catalog.omerDay(day).takeIf { it > 0 }?.let { out += Entry("omer", "ספירת העומר", "היום ${Tehillim.hebNum(it)} לעומר") }
+        if (Catalog.slichotKey(p, day) != null) out += Entry("slichot", "סליחות")
+        out += Entry("page:tehillim", "תהילים", runCatching { "היום: " + Tehillim.today(day, p.tehillimMode).first }.getOrNull())
+        out += Entry("x:birkat_hamazon", "ברכת המזון")
+        out += Entry("sec:עלינו לשבח", "עלינו לשבח")
+        out += Entry("x:asher_yatzar", "אשר יצר")
+        out += Entry("x:tefilat_haderech", "תפילת הדרך")
+        out += Entry("page:more", "עוד תפילות וברכות")
+        if (com.siduri.app.data.Mine.all(act).isNotEmpty()) out += Entry("page:mine", "התפילות שלי")
+        out += Entry("page:zmanim", "זמני היום", day.place.name)
+        out += Entry("page:calendar", "לוח שנה")
+        out += Entry("page:settings", "הגדרות")
+        return out
+    }
+
+    private fun digitOf(id: String): Int? = (1..9).firstOrNull { p.homeKey(it) == id }
+
+    override fun build(): View {
+        val t = ui.t
+        val day = act.day()
+        builtFor = day.current + day.day
+        val frame = ui.vertical().apply { setBackgroundColor(t.bg) }
+
+        // the date
+        val head = ui.horizontal().apply {
+            setBackgroundColor(t.surface)
+            setPadding(ui.dp(ui.padH), ui.dp(8), ui.dp(ui.padH), ui.dp(8))
+        }
+        head.addView(ui.text(ZmanimCalc.hebrewDate(day.civil, day.place.israel), ui.titleSp + 1, t.text, bold = true, lines = 1),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val info = ZmanimCalc.dayInfo(day.day, day.place.israel).ifEmpty { WEEKDAYS[day.civil.dayOfWeek.value % 7] }
+        head.addView(ui.text(info, ui.subSp + 0.5f, t.sub, lines = 2).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; maxWidth = ui.dp(170) })
+        frame.addView(head)
+        frame.addView(View(act).apply { setBackgroundColor(t.line) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(1)))
+
+        val col = ui.vertical().apply { setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(16)) }
+        val scroll = ScrollView(act).apply { tag = "scroll"; isFillViewport = true; addView(col) }
+        frame.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // the prayer of this hour
+        col.addView(hero(day), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = ui.dp(8) })
+
+        val list = entries(day)
+        if (t.tiles) {
+            var row: LinearLayout? = null
+            list.forEachIndexed { i, e ->
+                if (i % 2 == 0) { row = ui.horizontal().apply { gravity = Gravity.TOP }; col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = ui.dp(6) }) }
+                row!!.addView(tile(e), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    if (i % 2 == 0) marginEnd = ui.dp(6)
+                })
+            }
+            if (list.size % 2 == 1) row!!.addView(View(act), LinearLayout.LayoutParams(0, 1, 1f))
+        } else list.forEach { e -> col.addView(listRow(e), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = ui.dp(3) }) }
+
+        if (ui.showKeys) frame.addView(ui.softkeys("תפריט", "פתיחה", "יציאה"))
+        return frame
+    }
+
+    private fun hero(day: Day): View {
+        val t = ui.t
+        val fill = Ui.blend(t.surface, t.accent, if (t.dark) 0.22f else 0.12f)
+        val card = ui.vertical().apply {
+            background = ui.selectable(fill, 16)
+            setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(12))
+        }
+        val name = Siddur.SERVICE_NAMES[day.current]!! +
+            (if (day.current == Siddur.MAARIV) Catalog.nightLabel(day.nightFlags).let { if (it.isEmpty()) "" else " · $it" } else "")
+        card.addView(ui.inRow(ui.text("התפילה עכשיו", ui.subSp + 0.5f, t.sub, bold = true, lines = 1), t.sub))
+        card.addView(ui.inRow(ui.text(name, if (ui.small) 26f else 30f, t.text, bold = true, lines = 2), t.text))
+        val sub = listOf(day.untilLabel, if (p.specialLine) Today.special(day.current, day.flagsFor(day.current)) else "")
+            .filter { it.isNotEmpty() }.joinToString("\n")
+        if (sub.isNotEmpty()) card.addView(ui.inRow(ui.text(sub, ui.subSp + 1, t.sub, lines = 3), t.sub))
+        ui.focusable(card, "home:now") { act.go("now") }
+        return card
+    }
+
+    private fun badge(d: Int): View = ui.text(d.toString(), ui.subSp + 1, ui.accentText(), bold = true, lines = 1).apply {
+        gravity = Gravity.CENTER
+        isDuplicateParentStateEnabled = true
+        setTextColor(ui.stateColor(ui.accentText()))
+        background = ui.rounded(Ui.blend(ui.t.surface, ui.t.accent, 0.14f), 14)
+        minWidth = ui.dp(28); minHeight = ui.dp(28)
+    }
+
+    private fun listRow(e: Entry): View {
+        val r = ui.horizontal().apply {
+            background = ui.selectable(ui.t.surface, 12)
+            setPadding(ui.dp(ui.padH), ui.dp(if (ui.small) 7 else 9), ui.dp(ui.padH), ui.dp(if (ui.small) 7 else 9))
+            minimumHeight = ui.dp(48)
+        }
+        val d = digitOf(e.id)
+        if (p.showNumbers && d != null) r.addView(badge(d), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = ui.dp(10) })
+        val c = ui.vertical().apply { isDuplicateParentStateEnabled = true }
+        c.addView(ui.inRow(ui.text(e.title, ui.bodySp + 2, ui.t.text, bold = true, lines = 1), ui.t.text))
+        if (!e.sub.isNullOrEmpty()) c.addView(ui.inRow(ui.text(e.sub, ui.subSp, ui.t.sub, lines = 1), ui.t.sub))
+        r.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        ui.focusable(r, "home:${e.id}") { act.go(e.id) }
+        return r
+    }
+
+    private fun tile(e: Entry): View {
+        val c = ui.vertical().apply {
+            background = ui.selectable(ui.t.surface, 12)
+            setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8))
+            minimumHeight = ui.dp(60)
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val d = digitOf(e.id)
+        val title = if (p.showNumbers && d != null) "$d  ${e.title}" else e.title
+        c.addView(ui.inRow(ui.text(title, ui.bodySp + 2, ui.t.text, bold = true, lines = 2), ui.t.text))
+        if (!e.sub.isNullOrEmpty()) c.addView(ui.inRow(ui.text(e.sub, ui.subSp, ui.t.sub, lines = 1), ui.t.sub))
+        ui.focusable(c, "home:${e.id}") { act.go(e.id) }
+        return c
+    }
+
+    override fun onKey(e: KeyEvent): Boolean {
+        val k = e.keyCode
+        if (k in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+                val id = p.homeKey(k - KeyEvent.KEYCODE_0)
+                if (id != null) act.go(id)
+            }
+            return true
+        }
+        if (k == KeyEvent.KEYCODE_MENU) {
+            if (e.action == KeyEvent.ACTION_UP) menu()
+            return true
+        }
+        return false
+    }
+
+    private fun menu() {
+        val items = listOf("הגדרות" to "page:settings", "מקשי קיצור" to "keys", "התפילות שלי" to "page:mine", "אודות" to "about")
+        ui.choose("תפריט", items.map { it.first }) { i ->
+            when (val id = items[i].second) {
+                "keys" -> act.push(KeysPage(act))
+                "about" -> act.push(AboutPage(act))
+                else -> act.go(id)
+            }
+        }
+    }
+
+    /** After sunset or dawn the page shows another prayer. */
+    override fun onResume() {
+        val d = act.day()
+        if (d.current + d.day != builtFor) act.rebuild(this)
+    }
+    override fun onShown() { if (builtFor.isNotEmpty()) onResume() }
+
+    companion object {
+        val WEEKDAYS = listOf("יום ראשון", "יום שני", "יום שלישי", "יום רביעי", "יום חמישי", "יום שישי", "שבת קודש")
+    }
+}

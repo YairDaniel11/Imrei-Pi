@@ -1,0 +1,490 @@
+package com.siduri.app.ui
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.os.Handler
+import android.os.Looper
+import android.text.Html
+import android.util.TypedValue
+import android.view.GestureDetector
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AbsListView
+import android.widget.BaseAdapter
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextView
+import com.siduri.app.Catalog
+import com.siduri.app.MainActivity
+import com.siduri.app.Siddur
+import com.siduri.app.Today
+import com.siduri.app.engine.Item
+import kotlin.concurrent.thread
+
+/**
+ * A prayer. The text is a list of short items, so only what is on the screen is laid out,
+ * which keeps even שחרית of a Yom Tov quick on a slow phone.
+ *
+ * Keys: ▲▼ scroll, 2/8 a page, 4/6 (◀▶) the previous or next section, 5 or OK the list of
+ * sections, * and # the size of the letters, 0 automatic scrolling, 1 the beginning,
+ * menu: everything else. Back leaves the prayer.
+ */
+class ReaderPage(act: MainActivity, private val id: String, private val section: String?) : Page(act) {
+    private var opened: Catalog.Opened? = null
+    private var error: String? = null
+    private var loading = false
+    private lateinit var list: ListView
+    private lateinit var titleView: TextView
+    private lateinit var sectionView: TextView
+    private lateinit var progress: ProgressLine
+    private lateinit var keysBar: View
+    private var special: TextView? = null
+    private val main = Handler(Looper.getMainLooper())
+    private var size: Int = p.fontSize
+    private var auto = false
+    private var speed: Int = p.scrollSpeed
+    private var restored = false
+    private var lastSection = -1
+    private var adapter: Adapter? = null
+    /** Where the list was when the page is built again (new settings): first position and its top. */
+    private var keep: Pair<Int, Int>? = null
+
+    private val dayKey: String = act.day().let { (if (id == Siddur.MAARIV) it.night else it.day).toString() }
+
+    // ---------- building ----------
+
+    override fun build(): View {
+        val t = ui.t
+        if (::list.isInitialized && opened != null) keep = list.firstVisiblePosition to (list.getChildAt(0)?.top ?: 0)
+        size = p.fontSize
+        speed = p.scrollSpeed
+        special = null
+        lastSection = -1
+        val frame = ui.vertical().apply { setBackgroundColor(t.readerBg) }
+        val bar = ui.horizontal().apply {
+            setBackgroundColor(t.surface)
+            setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5))
+        }
+        titleView = ui.text(opened?.title ?: "", ui.bodySp + 1, t.text, bold = true, lines = 1)
+        sectionView = ui.text("", ui.subSp + 0.5f, t.sub, lines = 1).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+        bar.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(sectionView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        frame.addView(bar)
+        progress = ProgressLine(act, t.line, t.readerAccent)
+        frame.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(3)))
+
+        list = ListView(act).apply {
+            divider = null
+            dividerHeight = 0
+            isVerticalScrollBarEnabled = true
+            setBackgroundColor(t.readerBg)
+            cacheColorHint = t.readerBg
+            selector = android.graphics.drawable.ColorDrawable(0)
+            itemsCanFocus = false
+            isFocusable = true
+            isFocusableInTouchMode = false
+            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            tag = "reader"
+            setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(40))
+            clipToPadding = false
+        }
+        list.setOnScrollListener(object : AbsListView.OnScrollListener {
+            override fun onScrollStateChanged(v: AbsListView?, s: Int) {}
+            override fun onScroll(v: AbsListView?, first: Int, visible: Int, total: Int) { onScrolled() }
+        })
+        touch()
+        frame.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        keysBar = ui.softkeys("קטעים", "2/8 דף · 0 גלילה", "חזרה")
+        if (ui.showKeys) frame.addView(keysBar)
+
+        val o = opened
+        when {
+            o != null -> show(o)
+            error != null -> showError()
+            else -> load()
+        }
+        return frame
+    }
+
+    private fun load() {
+        if (loading) return
+        loading = true
+        titleView.text = "טוען…"
+        val started = System.currentTimeMillis()
+        thread(name = "open") {
+            val r = runCatching { Catalog.open(act, p, act.day(), id) }
+            main.post {
+                loading = false
+                val o = r.getOrNull()
+                if (o == null) {
+                    error = r.exceptionOrNull()?.let { "לא הצלחתי לפתוח את התפילה." } ?: "אין מה להציג כאן היום."
+                    r.exceptionOrNull()?.let { android.util.Log.e("siduri", "open $id", it) }
+                    showError()
+                } else {
+                    opened = o
+                    android.util.Log.i("siduri", "[siduri] opened $id in ${System.currentTimeMillis() - started}ms, ${o.rendered.items.size} items")
+                    show(o)
+                }
+            }
+        }
+    }
+
+    private fun showError() {
+        titleView.text = Catalog.titleOf(act, id)
+        list.adapter = null
+        special?.let { list.removeHeaderView(it) }
+        val msg = ui.text(error ?: "", ui.bodySp + 1, ui.t.readerText).apply {
+            gravity = Gravity.CENTER; setPadding(ui.dp(16), ui.dp(40), ui.dp(16), ui.dp(40))
+        }
+        list.addHeaderView(msg, null, false)
+        list.adapter = Adapter(emptyList())
+    }
+
+    private fun show(o: Catalog.Opened) {
+        titleView.text = o.title
+        if (list.headerViewsCount == 0 && p.specialLine && id in Siddur.SERVICE_NAMES) {
+            val line = Today.special(id, act.day().flagsFor(id))
+            if (line.isNotEmpty()) {
+                special = ui.text("היום: $line", ui.subSp + 1, ui.t.readerInstr, bold = true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(ui.dp(8), ui.dp(6), ui.dp(8), ui.dp(6))
+                    background = ui.rounded(Ui.blend(ui.t.readerBg, ui.t.readerAccent, 0.10f), 10)
+                }
+                list.addHeaderView(special, null, false)
+            }
+        }
+        adapter = Adapter(o.rendered.items)
+        list.adapter = adapter
+        keep?.let { (f, top) -> keep = null; list.setSelectionFromTop(f, top) }
+        if (!restored) {
+            restored = true
+            val target = section?.let { s -> com.siduri.app.prayer.OpenRequest.matchLabel(s, o.rendered.sections) }?.takeIf { it >= 0 }
+            when {
+                target != null -> list.setSelectionFromTop(pos(o.rendered.nav[target]), 0)
+                p.resume -> p.position(key())?.takeIf { it.third == dayKey || id.startsWith("teh:all") || id.startsWith("mine:") }?.let {
+                    if (it.first < o.rendered.items.size) list.setSelectionFromTop(pos(it.first), it.second)
+                }
+            }
+        }
+        list.post { list.requestFocus(); onScrolled() }
+    }
+
+    /** List position of item [i] (after the line of the day, if shown). */
+    private fun pos(i: Int) = i + list.headerViewsCount
+    private fun itemAt(position: Int) = (position - list.headerViewsCount).coerceAtLeast(0)
+    private fun key() = "$id:${p.nusach}"
+
+    private fun onScrolled() {
+        val o = opened ?: return
+        val first = itemAt(list.firstVisiblePosition)
+        val nav = o.rendered.nav
+        var s = -1
+        for ((k, i) in nav.withIndex()) if (i <= first) s = k else break
+        if (s != lastSection) {
+            lastSection = s
+            sectionView.text = if (s >= 0) o.rendered.sections[s] else ""
+        }
+        val total = o.rendered.items.size.coerceAtLeast(1)
+        progress.set(((list.lastVisiblePosition - list.headerViewsCount + 1).toFloat() / total).coerceIn(0f, 1f))
+    }
+
+    // ---------- the text ----------
+
+    private inner class Adapter(val items: List<Item>) : BaseAdapter() {
+        private val texts = arrayOfNulls<CharSequence>(items.size)
+        override fun getCount() = items.size
+        override fun getItem(i: Int) = items[i]
+        override fun getItemId(i: Int) = i.toLong()
+        override fun getViewTypeCount() = 1
+        override fun isEnabled(i: Int) = false
+        override fun areAllItemsEnabled() = false
+
+        override fun getView(i: Int, convert: View?, parent: ViewGroup?): View {
+            val tv = (convert as? TextView) ?: TextView(act).apply {
+                textDirection = View.TEXT_DIRECTION_RTL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+            }
+            val it = items[i]
+            val text = texts[i] ?: it.text.let { s -> if (s.indexOf('<') >= 0 || s.indexOf('&') >= 0) Html.fromHtml(s.replace("\n", "<br>")) else s }
+                .also { t -> texts[i] = t }
+            style(tv, it.type)
+            tv.text = text
+            return tv
+        }
+    }
+
+    private fun style(tv: TextView, type: Char) {
+        val t = ui.t
+        val f = Fonts.get(act, p.font)
+        val base = size.toFloat()
+        tv.setLineSpacing(0f, p.lineSpacing / 10f)
+        tv.background = null
+        when (type) {
+            Item.HEADER -> {
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, base * 0.95f)
+                tv.setTextColor(t.readerAccent)
+                tv.typeface = android.graphics.Typeface.create(f, android.graphics.Typeface.BOLD)
+                tv.gravity = Gravity.CENTER
+                tv.setPadding(0, ui.dp(14), 0, ui.dp(4))
+            }
+            Item.INSTRUCTION -> {
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, base * 0.72f)
+                tv.setTextColor(t.readerInstr)
+                tv.typeface = Fonts.ui(act, t.uiFont)
+                tv.gravity = Gravity.START
+                tv.setPadding(0, ui.dp(4), 0, ui.dp(4))
+                tv.setLineSpacing(0f, 1.15f)
+            }
+            Item.NOTE -> {
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, base * 0.68f)
+                tv.setTextColor(Ui.blend(t.readerText, t.readerBg, 0.35f))
+                tv.typeface = Fonts.ui(act, t.uiFont)
+                tv.gravity = Gravity.START
+                tv.setPadding(0, ui.dp(2), 0, ui.dp(2))
+                tv.setLineSpacing(0f, 1.15f)
+            }
+            Item.SPECIAL -> {
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, base)
+                tv.setTextColor(t.readerText)
+                tv.typeface = f
+                tv.gravity = Gravity.START
+                tv.background = ui.rounded(Ui.blend(t.readerBg, t.readerAccent, if (t.dark) 0.14f else 0.08f), 8)
+                tv.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4))
+            }
+            else -> {
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, base)
+                tv.setTextColor(t.readerText)
+                tv.typeface = f
+                tv.gravity = Gravity.START
+                tv.setPadding(0, ui.dp(2), 0, ui.dp(2))
+            }
+        }
+    }
+
+    // ---------- moving ----------
+
+    private fun viewH() = (list.height - list.paddingTop - list.paddingBottom).coerceAtLeast(ui.dp(100))
+    private fun by(dy: Int, smooth: Boolean = true) { if (smooth) list.smoothScrollBy(dy, 160) else list.scrollListBy(dy) }
+    private fun page(dir: Int) = by(dir * (viewH() - ui.dp(36)))
+    private fun step(dir: Int) = by(dir * viewH() / 4)
+
+    private fun currentSection(): Int {
+        val o = opened ?: return -1
+        val first = itemAt(list.firstVisiblePosition)
+        val top = list.getChildAt(0)?.top ?: 0
+        var s = -1
+        for ((k, i) in o.rendered.nav.withIndex()) if (i < first || (i == first && top >= 0)) s = k
+        return s
+    }
+
+    private fun section(dir: Int) {
+        val o = opened ?: return
+        val nav = o.rendered.nav
+        if (nav.isEmpty()) return
+        val first = itemAt(list.firstVisiblePosition)
+        val target = if (dir > 0) nav.firstOrNull { it > first } else {
+            val cur = currentSection()
+            // at the start of a section: the one before it
+            val atStart = cur >= 0 && nav[cur] == first && (list.getChildAt(0)?.top ?: 0) >= -ui.dp(4)
+            nav.getOrNull(if (atStart) cur - 1 else cur) ?: nav.first()
+        } ?: return
+        list.setSelectionFromTop(pos(target), 0)
+        list.post { onScrolled() }
+    }
+
+    fun sections() {
+        val o = opened ?: return
+        if (o.rendered.nav.isEmpty()) { ui.toast("אין קטעים בתפילה הזו"); return }
+        ui.choose("קטעים", o.rendered.sections, currentSection()) { i ->
+            list.setSelectionFromTop(pos(o.rendered.nav[i]), 0)
+            list.post { onScrolled() }
+        }
+    }
+
+    private fun setSize(v: Int) {
+        val keep = list.firstVisiblePosition
+        val top = list.getChildAt(0)?.top ?: 0
+        size = v.coerceIn(12, 48)
+        adapter?.notifyDataSetChanged()
+        list.setSelectionFromTop(keep, top)
+        ui.toast("גודל אותיות $size")
+    }
+
+    // ---------- automatic scrolling ----------
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!auto) return
+            if (!list.canScrollVertically(1)) { stopAuto(); return }
+            // speed 1..10: about 10 to 100 dp a second
+            list.scrollListBy(ui.dp(speed).coerceAtLeast(1))
+            main.postDelayed(this, 100)
+        }
+    }
+
+    private fun startAuto() {
+        if (auto) return
+        auto = true
+        act.keepScreenOn(true)
+        ui.toast("גלילה אוטומטית, מהירות $speed. ▲▼ משנים, 0 עוצר")
+        main.postDelayed(tick, 100)
+    }
+
+    private fun stopAuto() {
+        if (!auto) return
+        auto = false
+        main.removeCallbacks(tick)
+    }
+
+    private fun speed(d: Int) {
+        speed = (speed + d).coerceIn(1, 10)
+        ui.toast("מהירות $speed")
+    }
+
+    // ---------- keys ----------
+
+    override fun onKey(e: KeyEvent): Boolean {
+        val k = e.keyCode
+        val down = e.action == KeyEvent.ACTION_DOWN
+        val first = down && e.repeatCount == 0
+        when (k) {
+            KeyEvent.KEYCODE_DPAD_DOWN -> { if (down) { if (auto) { if (first) speed(1) } else step(1) }; return true }
+            KeyEvent.KEYCODE_DPAD_UP -> { if (down) { if (auto) { if (first) speed(-1) } else step(-1) }; return true }
+            KeyEvent.KEYCODE_8 -> { if (down) page(1); return true }
+            KeyEvent.KEYCODE_2 -> { if (down) page(-1); return true }
+            KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_DPAD_LEFT -> { if (first) section(1); return true }
+            KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_DPAD_RIGHT -> { if (first) section(-1); return true }
+            KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                if (first) { if (auto) stopAuto() else sections() }
+                return true
+            }
+            KeyEvent.KEYCODE_STAR -> { if (first) setSize(size - 2); return true }
+            KeyEvent.KEYCODE_POUND -> { if (first) setSize(size + 2); return true }
+            KeyEvent.KEYCODE_0 -> { if (first) { if (auto) stopAuto() else startAuto() }; return true }
+            KeyEvent.KEYCODE_1 -> { if (first) { list.setSelection(0); list.post { onScrolled() } }; return true }
+            KeyEvent.KEYCODE_9 -> { if (first) { list.setSelection(list.count - 1); list.post { onScrolled() } }; return true }
+            KeyEvent.KEYCODE_MENU -> { if (e.action == KeyEvent.ACTION_UP) menu(); return true }
+            KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_UP -> {
+                val dir = if (k == KeyEvent.KEYCODE_VOLUME_DOWN) 1 else -1
+                when (p.volumeKeys) {
+                    "page" -> { if (down) page(dir); return true }
+                    "scroll", "speed" -> {
+                        // up: start, or faster; down: slower
+                        if (first) { if (!auto) { if (dir < 0) startAuto() } else speed(-dir) }
+                        return true
+                    }
+                    else -> return false
+                }
+            }
+        }
+        return false
+    }
+
+    override fun onBack(): Boolean { stopAuto(); return false }
+
+    private fun menu() {
+        val items = listOf(
+            "קטעים" to { sections() },
+            (if (auto) "עצירת הגלילה" else "גלילה אוטומטית") to { if (auto) stopAuto() else startAuto() },
+            "הגדלת האותיות (#)" to { setSize(size + 2) },
+            "הקטנת האותיות (*)" to { setSize(size - 2) },
+            "גופן" to {
+                val fs = Fonts.available(act)
+                ui.choose("גופן", fs.map { it.label }, fs.indexOfFirst { it.id == p.font }) { i -> p.font = fs[i].id }
+            },
+            "לתחילת התפילה" to { list.setSelection(0) },
+            "הגדרות" to { act.go("page:settings") },
+        )
+        ui.choose("תפריט", items.map { it.first }) { i -> items[i].second() }
+    }
+
+    // ---------- touch ----------
+
+    private fun touch() {
+        var scaling = false
+        var startSize = size
+        val scale = ScaleGestureDetector(act, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScaleBegin(d: ScaleGestureDetector): Boolean { scaling = true; startSize = size; return true }
+            // false: the factor keeps counting from the start of the gesture
+            override fun onScale(d: ScaleGestureDetector): Boolean {
+                val want = Math.round(startSize * d.scaleFactor).coerceIn(12, 48)
+                if (want != size) setSizeQuiet(want)
+                return false
+            }
+        })
+        val tap = GestureDetector(act, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onSingleTapUp(ev: MotionEvent): Boolean {
+                if (auto) { stopAuto(); return true }
+                if (!p.tapPaging) return false
+                val h = list.height
+                when {
+                    ev.y < h / 3f -> page(-1)
+                    ev.y > h * 2 / 3f -> page(1)
+                }
+                return true
+            }
+        })
+        list.setOnTouchListener { _, ev ->
+            scale.onTouchEvent(ev)
+            tap.onTouchEvent(ev)
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                val was = scaling; scaling = false
+                if (was) return@setOnTouchListener true
+            }
+            scaling
+        }
+    }
+
+    private fun setSizeQuiet(v: Int) {
+        val keep = list.firstVisiblePosition
+        val top = list.getChildAt(0)?.top ?: 0
+        size = v
+        adapter?.notifyDataSetChanged()
+        list.setSelectionFromTop(keep, top)
+    }
+
+    // ---------- life ----------
+
+    private fun savePosition() {
+        if (opened == null || !::list.isInitialized) return
+        val first = list.firstVisiblePosition
+        val top = list.getChildAt(0)?.top ?: 0
+        if (first < list.headerViewsCount) p.setPosition(key(), 0, 0, dayKey)
+        else p.setPosition(key(), itemAt(first), top, dayKey)
+        if (id.startsWith("teh:")) currentSection().takeIf { it >= 0 }?.let { s ->
+            opened?.rendered?.sections?.getOrNull(s)?.let { label -> chapterOf(label)?.let { p.tehillimLast = it } }
+        }
+    }
+
+    private fun chapterOf(label: String): Int? {
+        if (!label.startsWith("פרק ")) return null
+        val h = label.removePrefix("פרק ").trim()
+        return (1..150).firstOrNull { com.siduri.app.prayer.Tehillim.hebNum(it) == h }
+    }
+
+    /** Size and speed changed with keys are kept quietly (a setting's change would build every page again). */
+    private fun saveReading() { p.saveReading(size, speed) }
+
+    override fun onShown() { act.keepScreenOn(true) }
+    override fun onHidden() { stopAuto(); savePosition(); saveReading(); act.keepScreenOn(false) }
+    override fun onPause() { stopAuto(); savePosition(); saveReading() }
+}
+
+/** A thin bar: how far into the prayer the screen is. */
+class ProgressLine(ctx: android.content.Context, private val bg: Int, private val fg: Int) : View(ctx) {
+    private var f = 0f
+    private val paint = Paint()
+    fun set(v: Float) { if (kotlin.math.abs(v - f) > 0.002f) { f = v; invalidate() } }
+    override fun onDraw(c: Canvas) {
+        paint.color = bg
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        paint.color = fg
+        // right to left
+        c.drawRect(width * (1 - f), 0f, width.toFloat(), height.toFloat(), paint)
+    }
+}

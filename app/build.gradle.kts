@@ -12,8 +12,8 @@ android {
         // Android 4.4 (keypad phones such as the Qin 1S+) and up
         minSdk = 19
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.6.0"
+        versionCode = 20
+        versionName = "1.0.0"
         // vector icons become PNGs for Android 4.4
         vectorDrawables.generatedDensities("mdpi", "hdpi", "xhdpi", "xxhdpi")
     }
@@ -59,17 +59,17 @@ android {
         unitTests.isReturnDefaultValues = true
     }
 
-    // Prayer engine + texts fetched by tools/fetch-engine.sh (not stored in git).
-    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("engine"))
+    // Prayer texts, day flags and the Ezra SIL font, made by tools/prepare.sh (not stored in git)
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("siddur"))
 }
 
-val fetchEngine by tasks.registering(Exec::class) {
-    description = "Downloads the siduron prayer engine into build/engine and makes it run on Android 4.4's WebView"
-    commandLine("bash", rootProject.file("tools/fetch-engine.sh").absolutePath)
-    outputs.dir(layout.buildDirectory.dir("engine"))
-    outputs.upToDateWhen { file("build/engine/siddur/vendor/polyfills.js").exists() }
+val prepareData by tasks.registering(Exec::class) {
+    description = "Builds the prayer data from the Siduron plugin into build/siddur and build/golden"
+    commandLine("bash", rootProject.file("tools/prepare.sh").absolutePath)
+    outputs.dir(layout.buildDirectory.dir("siddur"))
+    outputs.upToDateWhen { file("build/siddur/data/flags.bin").exists() && file("build/golden/index.txt").exists() }
 }
-tasks.named("preBuild") { dependsOn(fetchEngine) }
+tasks.named("preBuild") { dependsOn(prepareData) }
 
 dependencies {
     implementation("com.kosherjava:zmanim:2.5.0")

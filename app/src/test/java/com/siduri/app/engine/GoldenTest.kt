@@ -14,7 +14,7 @@ import java.security.MessageDigest
  * by item, and give the same day flags.
  */
 class GoldenTest {
-    private val data = File("build/data/assets")
+    private val data = File("build/siddur/data")
     private val golden = File("build/golden")
     private val src = DataSource { p -> File(data, p).takeIf { it.exists() }?.inputStream() }
     private val lib = Library(src, keep = 64)

@@ -66,7 +66,26 @@ for (const [k, v] of Object.entries(chunks)) {
   if (k === 'omer' || k === 'fallback') continue;
   writeSegs(path.join(OUT, 'texts', k + '.txt'), v);
 }
-fs.writeFileSync(path.join(OUT, 'omer.json'), JSON.stringify(chunks.omer));
+// ספירת העומר: the plugin assembles it from templates (js/assembler.js + js/render.js) and it
+// depends only on the day and the nusach, so each of the 49 days is written out ready to show.
+{
+  const A = ctx.SiduronAssembler;
+  for (const nusach of ['ashkenaz', 'sfard', 'edot_mizrach']) for (let d = 1; d <= 49; d++) {
+    const segs = A.assemble('sefirat_haomer_' + nusach, { nusach }, { flags: [], omerDay: d });
+    const out = [];
+    for (const sg of segs) {
+      if (sg.groupId) throw new Error('omer: groups are not expected');
+      const lbl = A.label(sg.id), body = (sg.resolvedText || '').trim();
+      if (sg.optional) {
+        if (body) { out.push({ kind: 'instruction', text: (lbl || 'תוספת') + ' (רשות)' }); out.push({ kind: 'text', text: body }); }
+        continue;
+      }
+      if (lbl) out.push({ kind: 'header', text: lbl });
+      if (body) out.push({ kind: 'text', text: body });
+    }
+    writeSegs(path.join(OUT, 'texts', 'omer', nusach, d + '.txt'), out);
+  }
+}
 const items = ctx.SIDURON_CATALOG.extras.items;
 fs.writeFileSync(path.join(OUT, 'extras.txt'),
   items.map(it => [it.id, it.title, it.category, it.nusachim.join(',')].join('\t')).join('\n') + '\n');
@@ -197,5 +216,29 @@ for (let i = 0; i < DAYS; i += 7) for (const v of [{}].concat(VARIANTS)) for (co
     r.omerDay || 0, r.flags.slice().sort().join(',')].join('\t'));
 }
 fs.writeFileSync(path.join(GOLD, 'flags.txt'), fl.join('\n') + '\n');
+// the Name, as the plugin's app.js writes it in each mode
+{
+  const app = fs.readFileSync(path.join(SRC, 'js/app.js'), 'utf8');
+  const a = app.indexOf('/* ────────────── Divine-name display'), b = app.indexOf('function divineText');
+  if (a < 0 || b < 0) throw new Error('divine-name code not found in app.js');
+  const dctx = { STATE: { divineName: 'yy' } };
+  vm.createContext(dctx);
+  vm.runInContext(app.slice(a, b) + '\nthis.applyDivineName = applyDivineName;', dctx);
+  const seen = new Set(), rows = [];
+  for (const [k, v] of Object.entries(chunks)) {
+    if (!Array.isArray(v)) continue;
+    for (const sg of v) {
+      const t = String(sg.text || '');
+      if (seen.has(t) || !/ה/.test(t) || !(/י\p{Mn}*ה\p{Mn}*ו\p{Mn}*ה/u.test(t) || /ה[׳']/.test(t))) continue;
+      seen.add(t);
+      if (seen.size % 3 && seen.size > 1500) continue;
+      for (const mode of ['yy', 'yedovid', 'hashem']) {
+        dctx.STATE.divineName = mode;
+        rows.push([mode, t.replace(/\r?\n/g, LS), dctx.applyDivineName(t).replace(/\r?\n/g, LS)].join('\t'));
+      }
+    }
+  }
+  fs.writeFileSync(path.join(GOLD, 'divine.txt'), rows.join('\n') + '\n');
+}
 console.log(`data: ${Object.keys(chunks).length} chunks, ${nSegs} segments, ${DAYS} days, ${names.length} flags, ${sets.length} sets, ` +
   `${exceptions.length} exceptions, ${index.length} golden views`);

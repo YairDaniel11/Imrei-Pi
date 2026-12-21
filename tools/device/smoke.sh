@@ -22,23 +22,30 @@ mem() { $A shell dumpsys meminfo com.siduri.app | grep -E "TOTAL|Dalvik Heap|Nat
 screen() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1
   $A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -o 'text="[^"]*"[^/]*focused="true"\|focused="true"' | head -3 | sed 's/^/  focus: /'
   $A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -o 'text="[^"]\+"' | head -8 | tr '\n' ' '; echo; }
-echo "== launch"; T0=$(date +%s)
+key() { $A shell input keyevent "$1"; sleep "${2:-1}"; }
+step() { echo "== $1"; }
+step launch; T0=$(date +%s)
 $A shell am start -n com.siduri.app/.MainActivity
-sleep 20; echo "alive: $(alive)"; mem; shot 1-home; screen
-echo "== stacks after launch"; stacks
-$A logcat -d -v time | grep -E "Displayed com.siduri|CONSOLE|E/AndroidRuntime|FATAL" | tail -40
-echo "== keys"; for k in 20 20 20 19 19; do $A shell input keyevent $k; sleep 1; done; shot 2-keys; screen
-echo "== open maariv from the assistant"
-$A shell am start -a il.ozerishi.action.OPEN_ITEM --es id prayer=maariv --es source test -n com.siduri.app/.MainActivity
-for i in 1 2 3 4 5 6; do sleep 10; echo "t=$((i*10))s alive: $(alive)"; done; mem; shot 3-maariv; screen
-echo "== stacks after maariv"; stacks
-$A shell input keyevent 20; $A shell input keyevent 20; sleep 2; shot 4-scroll
-echo "== aleinu"
-$A shell am start -a il.ozerishi.action.OPEN_ITEM --es id "'section=עלינו לשבח'" -n com.siduri.app/.MainActivity
-sleep 45; echo "alive: $(alive)"; mem; shot 5-aleinu
-echo "== back"; for k in 4 4; do $A shell input keyevent $k; sleep 3; done; shot 6-back; screen
-echo "== settings and zmanim via menu"; $A shell am start -n com.siduri.app/.MainActivity; sleep 5
-$A shell input keyevent 82; sleep 3; shot 7-menu; screen
+sleep 12; echo "alive: $(alive)"; mem; shot 1-home; screen
+$A logcat -d -v time | grep -E "Displayed com.siduri" | tail -3
+step "home keys ▼▼▼▲"; key 20; key 20; key 20; key 19; shot 2-keys; screen
+step "key 3: maariv"; key 10 4; shot 3-maariv; screen
+step "reader: ▼ ▼ 8 6 6 4"; key 20; key 20; key 15; key 13; key 13; key 11 2; shot 4-scroll; screen
+step "reader: # # (bigger), 5 (sections list)"; key 18; key 18 2; key 12 2; shot 5-sections; screen
+step "back (closes the list), back (leaves the prayer)"; key 4 2; key 4 2; shot 6-home; screen
+step "assistant: section=עלינו לשבח"
+$A shell am start -a il.ozerishi.action.OPEN_ITEM --es id "'section=עלינו לשבח'" --es source test -n com.siduri.app/.MainActivity
+sleep 8; echo "alive: $(alive)"; shot 7-aleinu; screen
+key 4 3; echo "after back: $(alive)"
+$A shell am start -n com.siduri.app/.MainActivity; sleep 4
+step "key 4: tehillim, OK: daily"; key 11 2; screen; key 23 4; shot 8-tehillim; screen; key 4 2; key 4 2
+step "key 9: zmanim"; key 16 3; shot 9-zmanim; screen; key 4 2
+step "menu: settings"; key 82 2; screen; key 23 3; shot 10-settings; screen
+step "settings: style → night"; key 23 2; key 20; key 23 3; shot 11-night; screen; key 4 2
+step "key 1: shacharit"; key 8 4; shot 12-shacharit; screen; key 4 2
+step "key 0: the prayer of now"; key 7 4; shot 13-now; screen; key 4 2
+step "stacks"; stacks
+echo "== elapsed $(( $(date +%s) - T0 ))s"
 echo "== crashes"
 $A logcat -d -v time | grep -E -A40 "FATAL EXCEPTION|AndroidRuntime|ANR in|Fatal signal|lowmemorykiller|am_proc_died|Out of memory|OutOfMemory" | head -400
 echo "== app log"

@@ -1,0 +1,110 @@
+package com.siduri.app.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+
+/** The user's settings, kept in SharedPreferences. Listeners hear about every change on the main thread. */
+class Prefs private constructor(ctx: Context) {
+    private val p: SharedPreferences = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+    private val main = Handler(Looper.getMainLooper())
+
+    fun addListener(l: () -> Unit) { listeners.add(l) }
+    fun removeListener(l: () -> Unit) { listeners.remove(l) }
+    private fun changed() { main.post { listeners.forEach { it() } } }
+
+    private fun str(k: String, d: String) = p.getString(k, d) ?: d
+    private fun setStr(k: String, v: String) { p.edit().putString(k, v).apply(); changed() }
+    private fun int(k: String, d: Int) = p.getInt(k, d)
+    private fun setInt(k: String, v: Int) { p.edit().putInt(k, v).apply(); changed() }
+    private fun bool(k: String, d: Boolean) = p.getBoolean(k, d)
+    private fun setBool(k: String, v: Boolean) { p.edit().putBoolean(k, v).apply(); changed() }
+
+    // ---- look ----
+    var style: String get() = str("style", "clean"); set(v) = setStr("style", v)
+    var mode: String get() = str("mode", "system"); set(v) = setStr("mode", v)
+    var font: String get() = str("font", "david"); set(v) = setStr("font", v)
+    var fontSize: Int get() = int("fontSize", 22); set(v) = setInt("fontSize", v.coerceIn(12, 48))
+    /** Line spacing in tenths (15 = 1.5). */
+    var lineSpacing: Int get() = int("lineSpacing", 15); set(v) = setInt("lineSpacing", v.coerceIn(10, 25))
+    var showNumbers: Boolean get() = bool("showNumbers", false); set(v) = setBool("showNumbers", v)
+    var showKeys: Boolean get() = bool("showKeys", true); set(v) = setBool("showKeys", v)
+    var keepScreenOn: Boolean get() = bool("keepScreenOn", true); set(v) = setBool("keepScreenOn", v)
+
+    // ---- prayer ----
+    var nusach: String get() = str("nusach", "sfard"); set(v) = setStr("nusach", v)
+    var female: Boolean get() = bool("female", false); set(v) = setBool("female", v)
+    var withMinyan: Boolean get() = bool("withMinyan", true); set(v) = setBool("withMinyan", v)
+    var purimDate: String get() = str("purimDate", "fourteenth"); set(v) = setStr("purimDate", v)
+    var divineName: String get() = str("divineName", "yy"); set(v) = setStr("divineName", v)
+
+    // ---- place ----
+    var cityId: String get() = str("cityId", "jerusalem"); set(v) = setStr("cityId", v)
+    var gpsLat: Double get() = str("gpsLat", "31.778").toDoubleOrNull() ?: 31.778; set(v) = setStr("gpsLat", v.toString())
+    var gpsLon: Double get() = str("gpsLon", "35.235").toDoubleOrNull() ?: 35.235; set(v) = setStr("gpsLon", v.toString())
+    var gpsTz: String get() = str("gpsTz", "Asia/Jerusalem"); set(v) = setStr("gpsTz", v)
+
+    // ---- keys ----
+    /** What the volume keys do in a prayer: page | scroll | off. */
+    var volumeKeys: String get() = str("volumeKeys", "page"); set(v) = setStr("volumeKeys", v)
+    /** Touch: tapping the top or bottom of the prayer turns a page. */
+    var tapPaging: Boolean get() = bool("tapPaging", false); set(v) = setBool("tapPaging", v)
+    /** Auto scroll speed, 1 to 10. */
+    var scrollSpeed: Int get() = int("scrollSpeed", 3); set(v) = setInt("scrollSpeed", v.coerceIn(1, 10))
+
+    /** A line at the top of the prayer with what is special today (יעלה ויבוא, הלל …). */
+    var specialLine: Boolean get() = bool("specialLine", true); set(v) = setBool("specialLine", v)
+    /** Open each prayer where it was left (within the same day). */
+    var resume: Boolean get() = bool("resume", true); set(v) = setBool("resume", v)
+
+    /** What keys 1–9 open on the home page: "1=shacharit,2=mincha,…". */
+    var homeKeys: String get() = str("homeKeys", DEFAULT_KEYS); set(v) = setStr("homeKeys", v)
+    fun homeKey(digit: Int): String? = homeKeys.split(',').firstOrNull { it.startsWith("$digit=") }?.substringAfter('=')?.takeIf { it.isNotEmpty() }
+    fun setHomeKey(digit: Int, id: String?) {
+        val m = (1..9).associateWith { homeKey(it) }.toMutableMap()
+        m[digit] = id
+        homeKeys = m.entries.joinToString(",") { "${it.key}=${it.value ?: ""}" }
+    }
+
+    // ---- reminders ----
+    /** Zmanim reminders: "SUNSET:15,SOF_SHMA_GRA:30" (minutes before). */
+    var reminders: String get() = str("reminders", ""); set(v) = setStr("reminders", v)
+    fun reminderFor(key: String): Int? = reminders.split(',').firstOrNull { it.startsWith("$key:") }?.substringAfter(':')?.toIntOrNull()
+    fun setReminder(key: String, minutes: Int?) {
+        val m = reminders.split(',').filter { it.contains(':') && !it.startsWith("$key:") }.toMutableList()
+        if (minutes != null) m += "$key:$minutes"
+        reminders = m.joinToString(",")
+    }
+    var omerReminder: Boolean get() = bool("omerReminder", false); set(v) = setBool("omerReminder", v)
+    /** Minutes after tzeit for the Omer reminder (0 = at tzeit). */
+    var omerAfter: Int get() = int("omerAfter", 0); set(v) = setInt("omerAfter", v.coerceIn(0, 300))
+
+    // ---- widgets ----
+    fun widgetItem(id: Int): String? = p.getString("widget:$id", null)
+    fun setWidgetItem(id: Int, item: String?) { p.edit().apply { if (item == null) remove("widget:$id") else putString("widget:$id", item) }.apply() }
+
+    /** The prayer page keeps its size and speed without telling the listeners. */
+    fun saveReading(size: Int, speed: Int) {
+        p.edit().putInt("fontSize", size.coerceIn(12, 48)).putInt("scrollSpeed", speed.coerceIn(1, 10)).apply()
+    }
+
+    // ---- tehillim ----
+    var tehillimMode: String get() = str("tehillimMode", "month"); set(v) = setStr("tehillimMode", v)
+    var tehillimLast: Int get() = int("tehillimLast", 1); set(v) { p.edit().putInt("tehillimLast", v).apply() }
+
+    // ---- where each prayer was left (no listeners: not a setting) ----
+    /** Where [key] was left: item and pixel offset, and the day it was saved (yyyy-mm-dd). */
+    fun position(key: String): Triple<Int, Int, String>? =
+        p.getString("pos:$key", null)?.split(',')?.let {
+            if (it.size >= 2) Triple(it[0].toIntOrNull() ?: 0, it[1].toIntOrNull() ?: 0, it.getOrElse(2) { "" }) else null
+        }
+    fun setPosition(key: String, item: Int, offset: Int, day: String) { p.edit().putString("pos:$key", "$item,$offset,$day").apply() }
+
+    companion object {
+        const val DEFAULT_KEYS = "1=shacharit,2=mincha,3=maariv,4=page:tehillim,5=x:birkat_hamazon,6=sec:עלינו לשבח,7=x:asher_yatzar,8=x:tefilat_haderech,9=page:zmanim"
+        @Volatile private var inst: Prefs? = null
+        fun get(ctx: Context): Prefs = inst ?: synchronized(this) { inst ?: Prefs(ctx.applicationContext).also { inst = it } }
+    }
+}

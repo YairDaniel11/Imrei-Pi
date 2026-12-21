@@ -1,0 +1,62 @@
+package com.siduri.app.ui
+
+import android.widget.LinearLayout
+import com.siduri.app.MainActivity
+import com.siduri.app.Reminders
+import com.siduri.app.engine.DivineName
+import com.siduri.app.zmanim.Place
+
+class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
+    override val keys get() = Triple("שינוי", "", "חזרה")
+
+    override fun fill(c: LinearLayout) {
+        fun add(v: android.view.View) = add(c, v)
+
+        c.addView(ui.header("מראה"))
+        add(ui.choiceRow("סגנון", Themes.STYLES, p.style) { p.style = it })
+        add(ui.choiceRow("בהיר או כהה", Themes.MODES, p.mode) { p.mode = it })
+        val fonts = Fonts.available(act).map { it.id to it.label }
+        add(ui.choiceRow("גופן התפילה", fonts, p.font) { p.font = it })
+        add(ui.stepperRow("גודל אותיות", p.fontSize.toString(), "גם * ו-# בתוך התפילה, או צביטה", { p.fontSize = p.fontSize - 1 }, { p.fontSize = p.fontSize + 1 }))
+        add(ui.stepperRow("ריווח שורות", "%.1f".format(p.lineSpacing / 10f), null, { p.lineSpacing = p.lineSpacing - 1 }, { p.lineSpacing = p.lineSpacing + 1 }))
+        add(ui.switchRow("מספרים ליד הפריטים", p.showNumbers, "המקש שפותח כל פריט במסך הראשי") { p.showNumbers = it })
+        add(ui.switchRow("שורת מקשים בתחתית", p.showKeys, "מה כל מקש עושה במסך") { p.showKeys = it })
+        add(ui.switchRow("שורת \"מה מיוחד היום\"", p.specialLine, "יעלה ויבוא, הלל, אין תחנון…") { p.specialLine = it })
+
+        c.addView(ui.header("תפילה"))
+        add(ui.choiceRow("נוסח", NUSACHIM, p.nusach) { p.nusach = it })
+        add(ui.choiceRow("שם ה׳", DivineName.CHOICES, p.divineName) { p.divineName = it })
+        add(ui.switchRow("תפילה במניין", p.withMinyan, "כבוי: בלי קדיש, קדושה וחזרת הש״ץ") { p.withMinyan = it })
+        add(ui.switchRow("נוסח לאישה", p.female) { p.female = it })
+        add(ui.choiceRow("פורים", PURIM, p.purimDate) { p.purimDate = it })
+        add(ui.switchRow("המשך מהמקום שעצרתי", p.resume, "כל תפילה נפתחת איפה שהפסקת באותו יום") { p.resume = it })
+        add(ui.switchRow("מסך דולק בזמן תפילה", p.keepScreenOn) { p.keepScreenOn = it })
+
+        c.addView(ui.header("מקשים ומגע"))
+        add(ui.choiceRow("מקשי עוצמת הקול", VOLUME, if (p.volumeKeys == "scroll") "speed" else p.volumeKeys) { p.volumeKeys = it })
+        add(ui.stepperRow("מהירות גלילה אוטומטית", p.scrollSpeed.toString(), "0 מתחיל ועוצר, ▲▼ משנים בזמן הגלילה", { p.scrollSpeed = p.scrollSpeed - 1 }, { p.scrollSpeed = p.scrollSpeed + 1 }))
+        add(ui.switchRow("דפדוף בנגיעה", p.tapPaging, "נגיעה למעלה או למטה במסך מדפדפת") { p.tapPaging = it })
+        add(ui.row("מקשי קיצור במסך הראשי", "מה כל מקש מ-1 עד 9 פותח", null, "s:keys") { act.push(KeysPage(act)) })
+
+        c.addView(ui.header("זמנים ותזכורות"))
+        add(ui.row("עיר", null, Place.from(p).name, "s:city") { ZmanimPage.chooseCity(act, ui) })
+        add(ui.row("תזכורות לפני זמני היום", "בוחרים זמן ברשימת הזמנים", null, "s:zmanim") { act.go("page:zmanim") })
+        add(ui.switchRow("תזכורת לספירת העומר", p.omerReminder, "בימי הספירה, בערב") {
+            p.omerReminder = it
+            if (it) ZmanimPage.askNotifications(act)
+            Reminders.schedule(act)
+        })
+        if (p.omerReminder) add(ui.choiceRow("מתי", OMER_AFTER, p.omerAfter, "אחרי צאת הכוכבים") { p.omerAfter = it; Reminders.schedule(act) })
+
+        c.addView(ui.header("עוד"))
+        add(ui.row("התפילות שלי", null, null, "s:mine") { act.go("page:mine") })
+        add(ui.row("אודות", null, null, "s:about") { act.push(AboutPage(act)) })
+    }
+
+    companion object {
+        val NUSACHIM = listOf("sfard" to "ספרד", "ashkenaz" to "אשכנז", "edot_mizrach" to "עדות המזרח")
+        val PURIM = listOf("fourteenth" to "י״ד אדר (רוב המקומות)", "fifteenth" to "ט״ו אדר (ירושלים)", "both" to "י״ד וט״ו (ספק מוקפות)")
+        val VOLUME = listOf("page" to "דפדוף", "speed" to "גלילה אוטומטית ומהירותה", "off" to "עוצמת קול רגילה")
+        val OMER_AFTER = listOf(0 to "בצאת הכוכבים", 15 to "רבע שעה אחרי", 30 to "חצי שעה אחרי", 60 to "שעה אחרי", 120 to "שעתיים אחרי")
+    }
+}
