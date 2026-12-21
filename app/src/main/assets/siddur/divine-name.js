@@ -4,8 +4,9 @@
 (function (global) {
   'use strict';
   var STATE = { divineName: 'yy' };
-  var TETRA_RE = /י\p{Mn}*ה\p{Mn}*ו\p{Mn}*ה\p{Mn}*/gu;
-  var MARK_RE = /\p{Mn}/u;          // a single combining (nikud/te'amim) mark
+  // combining marks spelled out: Android 4.4's WebView has no \p{Mn} regex escapes
+  var TETRA_RE = /י[\u0300-\u036F\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7\uFB1E]*ה[\u0300-\u036F\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7\uFB1E]*ו[\u0300-\u036F\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7\uFB1E]*ה[\u0300-\u036F\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7\uFB1E]*/g;
+  var MARK_RE = /[\u0300-\u036F\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7\uFB1E]/;          // a single combining (nikud/te'amim) mark
   var HEB_LETTER_RE = /[א-ת]/;
   // Otzaria's guard (_hasThreeContiguousHebrewLettersBeforeMatch): a skeleton
   // match is the Name only when it is NOT buried inside a longer word — i.e.
@@ -31,7 +32,7 @@
     ['yy', 'יְיָ'], ['yedovid', 'יְדֹוָד'], ['hashem', 'ה׳'], ['source', 'יהוה'],
   ];
   // Split a Tetragrammaton match into letter+marks groups.
-  function letterGroups(m) { return m.match(/[א-ת]\p{Mn}*/gu) || []; }
+  function letterGroups(m) { return m.match(/[א-ת][\u0300-\u036F\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7\uFB1E]*/g) || []; }
   function marksOf(group) { return group ? group.slice(1) : ''; }
   function renderDivineName(m, mode) {
     var g = letterGroups(m);

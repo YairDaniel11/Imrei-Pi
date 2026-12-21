@@ -6,7 +6,7 @@ import com.siduri.app.data.toggleAlertFor
 import com.siduri.app.zmanim.ZmanimCalc
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.time.LocalDate
+import com.siduri.app.util.LocalDate
 
 class PurimTest {
     @Test fun purimByCustom() {

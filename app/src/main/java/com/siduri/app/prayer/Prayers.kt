@@ -5,8 +5,8 @@ import com.siduri.app.zmanim.Place
 import com.siduri.app.zmanim.ZmanKey
 import com.siduri.app.zmanim.ZmanimCalc
 import com.siduri.app.zmanim.todayAt
-import java.time.DayOfWeek
-import java.time.LocalDate
+import com.siduri.app.util.DayOfWeek
+import com.siduri.app.util.LocalDate
 import java.util.Date
 
 /**

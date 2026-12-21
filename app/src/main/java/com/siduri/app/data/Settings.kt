@@ -1,29 +1,14 @@
 package com.siduri.app.data
 
 import android.content.Context
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.doublePreferencesKey
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.floatPreferencesKey
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.longPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.runBlocking
+import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
-
-val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
 /** Everything the user can set. Colors are ARGB ints; 0 means "theme default". */
 data class AppSettings(
     // תצוגה
-    val theme: String = "system",          // system | light | dark
+    val theme: String = "light",           // a Themes id: light | white | sepia | dark | black | night | green | contrast | sun | system
     val fontSize: Int = 22,
     val fontFamily: String = "Frank Ruhl Libre",
     val textColor: Int = 0,
@@ -166,188 +151,268 @@ data class AutoRule(
     }
 }
 
-object Keys {
-    val theme = stringPreferencesKey("theme")
-    val fontSize = intPreferencesKey("fontSize")
-    val fontFamily = stringPreferencesKey("fontFamily")
-    val textColor = intPreferencesKey("textColor")
-    val instrColor = intPreferencesKey("instrColor")
-    val lineHeight = floatPreferencesKey("lineHeight")
-    val align = stringPreferencesKey("align")
-    val nikud = booleanPreferencesKey("nikud")
-    val teamim = booleanPreferencesKey("teamim")
-    val divineName = stringPreferencesKey("divineName")
-    val margin = intPreferencesKey("margin")
-    val keepScreenOn = booleanPreferencesKey("keepScreenOn")
-    val volumeKeysPage = booleanPreferencesKey("volumeKeysPage")
-    val fontFile = stringPreferencesKey("fontFile")
-    val fullScreen = booleanPreferencesKey("fullScreen")
-    val dynamicColor = booleanPreferencesKey("dynamicColor")
-    val uiColor = stringPreferencesKey("uiColor")
-    val clock = booleanPreferencesKey("clock")
-    val alert = booleanPreferencesKey("alert")
-    val purimDate = stringPreferencesKey("purimDate")
-    val gender = stringPreferencesKey("gender")
-    val alertMinutes = intPreferencesKey("alertMinutes")
-    val alertSeconds = intPreferencesKey("alertSeconds")
-    val alertAll = booleanPreferencesKey("alertAll")
-    val alertPrayers = stringPreferencesKey("alertPrayers")
-    val tehillimMode = stringPreferencesKey("tehillimMode")
-    val tehillimPerDay = intPreferencesKey("tehillimPerDay")
-    val tehillimStart = longPreferencesKey("tehillimStart")
-    val tehillimDays = stringPreferencesKey("tehillimDays")
-    val tehillimYomTov = booleanPreferencesKey("tehillimYomTov")
-    val tehillimReminder = booleanPreferencesKey("tehillimReminder")
-    val tehillimReminderMin = intPreferencesKey("tehillimReminderMin")
-    val reminderSound = stringPreferencesKey("reminderSound")
-    val keyScrollLines = intPreferencesKey("keyScrollLines")
-    val digitSpeedKeys = booleanPreferencesKey("digitSpeedKeys")
-    val homeOrder = stringPreferencesKey("homeOrder")
-    val homeHidden = stringPreferencesKey("homeHidden")
-    val currentFirst = booleanPreferencesKey("currentFirst")
-    val customPrayers = stringPreferencesKey("customPrayers")
-    val nusach = stringPreferencesKey("nusach")
-    val withMinyan = booleanPreferencesKey("withMinyan")
-    val autoScroll = booleanPreferencesKey("autoScroll")
-    val scrollSpeed = intPreferencesKey("scrollSpeed")
-    val cityId = stringPreferencesKey("cityId")
-    val gpsLat = doublePreferencesKey("gpsLat")
-    val gpsLon = doublePreferencesKey("gpsLon")
-    val gpsElevation = doublePreferencesKey("gpsElevation")
-    val gpsTz = stringPreferencesKey("gpsTz")
-    val reminders = stringPreferencesKey("reminders")
-    val rules = stringPreferencesKey("rules")
+/**
+ * Settings live in SharedPreferences (DataStore needs Android 5). Reads come from a
+ * process-wide cache; writes go to the cache at once and to disk in the background.
+ * Version 0.5.x kept them in a DataStore file: it is read once, the first time.
+ */
+class SettingsRepo(context: Context) {
+    private val app = context.applicationContext
+
+    fun get(): AppSettings = Store.get(app)
+
+    /** Same as get(); kept for the call sites from the DataStore days. */
+    fun getBlocking(): AppSettings = get()
+
+    fun update(block: (AppSettings) -> AppSettings) = Store.update(app, block)
 }
 
-private fun Preferences.toSettings(): AppSettings {
-    val d = AppSettings()
-    return AppSettings(
-        theme = this[Keys.theme] ?: d.theme,
-        fontSize = this[Keys.fontSize] ?: d.fontSize,
-        fontFamily = this[Keys.fontFamily] ?: d.fontFamily,
-        textColor = this[Keys.textColor] ?: d.textColor,
-        instrColor = this[Keys.instrColor] ?: d.instrColor,
-        lineHeight = this[Keys.lineHeight] ?: d.lineHeight,
-        align = this[Keys.align] ?: d.align,
-        nikud = this[Keys.nikud] ?: d.nikud,
-        teamim = this[Keys.teamim] ?: d.teamim,
-        divineName = this[Keys.divineName] ?: d.divineName,
-        margin = this[Keys.margin] ?: d.margin,
-        keepScreenOn = this[Keys.keepScreenOn] ?: d.keepScreenOn,
-        volumeKeysPage = this[Keys.volumeKeysPage] ?: d.volumeKeysPage,
-        fontFile = this[Keys.fontFile] ?: d.fontFile,
-        fullScreen = this[Keys.fullScreen] ?: d.fullScreen,
-        dynamicColor = this[Keys.dynamicColor] ?: d.dynamicColor,
-        uiColor = this[Keys.uiColor] ?: if (this[Keys.dynamicColor] == true) "system" else d.uiColor,
-        clock = this[Keys.clock] ?: d.clock,
-        alert = this[Keys.alert] ?: d.alert,
-        purimDate = this[Keys.purimDate] ?: d.purimDate,
-        gender = this[Keys.gender] ?: d.gender,
-        alertMinutes = this[Keys.alertMinutes] ?: d.alertMinutes,
-        alertSeconds = this[Keys.alertSeconds] ?: d.alertSeconds,
-        alertAll = this[Keys.alertAll] ?: d.alertAll,
-        alertPrayers = this[Keys.alertPrayers]?.let { strList(it).toSet() } ?: d.alertPrayers,
-        tehillimMode = this[Keys.tehillimMode] ?: d.tehillimMode,
-        tehillimPerDay = this[Keys.tehillimPerDay] ?: d.tehillimPerDay,
-        tehillimStart = this[Keys.tehillimStart] ?: d.tehillimStart,
-        tehillimDays = this[Keys.tehillimDays]?.let { strList(it).mapNotNull { x -> x.toIntOrNull() }.toSet() } ?: d.tehillimDays,
-        tehillimYomTov = this[Keys.tehillimYomTov] ?: d.tehillimYomTov,
-        tehillimReminder = this[Keys.tehillimReminder] ?: d.tehillimReminder,
-        tehillimReminderMin = this[Keys.tehillimReminderMin] ?: d.tehillimReminderMin,
-        reminderSound = this[Keys.reminderSound] ?: d.reminderSound,
-        keyScrollLines = this[Keys.keyScrollLines] ?: d.keyScrollLines,
-        digitSpeedKeys = this[Keys.digitSpeedKeys] ?: d.digitSpeedKeys,
-        homeOrder = this[Keys.homeOrder]?.let { strList(it) } ?: d.homeOrder,
-        homeHidden = this[Keys.homeHidden]?.let { strList(it).toSet() } ?: d.homeHidden,
-        currentFirst = this[Keys.currentFirst] ?: d.currentFirst,
-        customPrayers = this[Keys.customPrayers]?.let { s ->
-            runCatching { JSONArray(s).let { a -> (0 until a.length()).map { CustomPrayer.fromJson(a.getJSONObject(it)) } } }
-                .getOrNull()
-        } ?: d.customPrayers,
-        nusach = this[Keys.nusach] ?: d.nusach,
-        withMinyan = this[Keys.withMinyan] ?: d.withMinyan,
-        autoScroll = this[Keys.autoScroll] ?: d.autoScroll,
-        scrollSpeed = this[Keys.scrollSpeed] ?: d.scrollSpeed,
-        cityId = this[Keys.cityId] ?: d.cityId,
-        gpsLat = this[Keys.gpsLat] ?: d.gpsLat,
-        gpsLon = this[Keys.gpsLon] ?: d.gpsLon,
-        gpsElevation = this[Keys.gpsElevation] ?: d.gpsElevation,
-        gpsTz = this[Keys.gpsTz] ?: d.gpsTz,
-        reminders = this[Keys.reminders]?.let { s ->
-            runCatching { JSONArray(s).let { a -> (0 until a.length()).map { Reminder.fromJson(a.getJSONObject(it)) } } }
-                .getOrNull()
-        } ?: d.reminders,
-        rules = this[Keys.rules]?.let { s ->
-            runCatching { JSONArray(s).let { a -> (0 until a.length()).map { AutoRule.fromJson(a.getJSONObject(it)) } } }
-                .getOrNull()
-        } ?: d.rules,
-    )
+object Store {
+    private const val FILE = "settings"
+    @Volatile private var cache: AppSettings? = null
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<(AppSettings) -> Unit>()
+
+    fun addListener(l: (AppSettings) -> Unit) { listeners.add(l) }
+    fun removeListener(l: (AppSettings) -> Unit) { listeners.remove(l) }
+
+    private fun prefs(c: Context): SharedPreferences = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    fun get(c: Context): AppSettings = cache ?: synchronized(this) {
+        cache ?: run {
+            val p = prefs(c)
+            if (!p.getBoolean(K_MIGRATED, false)) LegacyDataStore.migrate(c, p)
+            read(p)
+        }.also { cache = it }
+    }
+
+    fun update(c: Context, block: (AppSettings) -> AppSettings) {
+        val s: AppSettings
+        synchronized(this) {
+            s = block(get(c))
+            cache = s
+            write(prefs(c).edit(), s).apply()
+        }
+        val main = android.os.Looper.getMainLooper()
+        if (android.os.Looper.myLooper() == main) listeners.forEach { it(s) }
+        else android.os.Handler(main).post { listeners.forEach { it(s) } }
+    }
+
+    const val K_MIGRATED = "_migratedFromDataStore"
+
+    fun read(p: SharedPreferences): AppSettings {
+        val d = AppSettings()
+        fun str(k: String, def: String) = runCatching { p.getString(k, null) }.getOrNull() ?: def
+        fun int(k: String, def: Int) = runCatching { p.getInt(k, def) }.getOrDefault(def)
+        fun bool(k: String, def: Boolean) = runCatching { p.getBoolean(k, def) }.getOrDefault(def)
+        fun flt(k: String, def: Float) = runCatching { p.getFloat(k, def) }.getOrDefault(def)
+        fun lng(k: String, def: Long) = runCatching { p.getLong(k, def) }.getOrDefault(def)
+        fun dbl(k: String, def: Double) = runCatching { p.getString(k, null)?.toDouble() }.getOrNull() ?: def
+        fun has(k: String) = p.contains(k)
+        return AppSettings(
+            theme = str("theme", d.theme).let { if (it == "dark") "dark" else it },
+            fontSize = int("fontSize", d.fontSize),
+            fontFamily = str("fontFamily", d.fontFamily),
+            textColor = int("textColor", d.textColor),
+            instrColor = int("instrColor", d.instrColor),
+            lineHeight = flt("lineHeight", d.lineHeight),
+            align = str("align", d.align),
+            nikud = bool("nikud", d.nikud),
+            teamim = bool("teamim", d.teamim),
+            divineName = str("divineName", d.divineName),
+            margin = int("margin", d.margin),
+            keepScreenOn = bool("keepScreenOn", d.keepScreenOn),
+            volumeKeysPage = bool("volumeKeysPage", d.volumeKeysPage),
+            fontFile = str("fontFile", d.fontFile),
+            fullScreen = bool("fullScreen", d.fullScreen),
+            dynamicColor = bool("dynamicColor", d.dynamicColor),
+            uiColor = if (has("uiColor")) str("uiColor", d.uiColor) else if (bool("dynamicColor", false)) "system" else d.uiColor,
+            clock = bool("clock", d.clock),
+            alert = bool("alert", d.alert),
+            purimDate = str("purimDate", d.purimDate),
+            gender = str("gender", d.gender),
+            alertMinutes = int("alertMinutes", d.alertMinutes),
+            alertSeconds = int("alertSeconds", d.alertSeconds),
+            alertAll = bool("alertAll", d.alertAll),
+            alertPrayers = if (has("alertPrayers")) strList(str("alertPrayers", "[]")).toSet() else d.alertPrayers,
+            tehillimMode = str("tehillimMode", d.tehillimMode),
+            tehillimPerDay = int("tehillimPerDay", d.tehillimPerDay),
+            tehillimStart = lng("tehillimStart", d.tehillimStart),
+            tehillimDays = if (has("tehillimDays")) strList(str("tehillimDays", "[]")).mapNotNull { it.toIntOrNull() }.toSet() else d.tehillimDays,
+            tehillimYomTov = bool("tehillimYomTov", d.tehillimYomTov),
+            tehillimReminder = bool("tehillimReminder", d.tehillimReminder),
+            tehillimReminderMin = int("tehillimReminderMin", d.tehillimReminderMin),
+            reminderSound = str("reminderSound", d.reminderSound),
+            keyScrollLines = int("keyScrollLines", d.keyScrollLines),
+            digitSpeedKeys = bool("digitSpeedKeys", d.digitSpeedKeys),
+            homeOrder = if (has("homeOrder")) strList(str("homeOrder", "[]")) else d.homeOrder,
+            homeHidden = if (has("homeHidden")) strList(str("homeHidden", "[]")).toSet() else d.homeHidden,
+            currentFirst = bool("currentFirst", d.currentFirst),
+            customPrayers = if (has("customPrayers")) runCatching {
+                JSONArray(str("customPrayers", "[]")).let { a -> (0 until a.length()).map { CustomPrayer.fromJson(a.getJSONObject(it)) } }
+            }.getOrDefault(d.customPrayers) else d.customPrayers,
+            nusach = str("nusach", d.nusach),
+            withMinyan = bool("withMinyan", d.withMinyan),
+            autoScroll = bool("autoScroll", d.autoScroll),
+            scrollSpeed = int("scrollSpeed", d.scrollSpeed),
+            cityId = str("cityId", d.cityId),
+            gpsLat = dbl("gpsLat", d.gpsLat),
+            gpsLon = dbl("gpsLon", d.gpsLon),
+            gpsElevation = dbl("gpsElevation", d.gpsElevation),
+            gpsTz = str("gpsTz", d.gpsTz),
+            reminders = if (has("reminders")) runCatching {
+                JSONArray(str("reminders", "[]")).let { a -> (0 until a.length()).map { Reminder.fromJson(a.getJSONObject(it)) } }
+            }.getOrDefault(d.reminders) else d.reminders,
+            rules = if (has("rules")) runCatching {
+                JSONArray(str("rules", "[]")).let { a -> (0 until a.length()).map { AutoRule.fromJson(a.getJSONObject(it)) } }
+            }.getOrDefault(d.rules) else d.rules,
+        )
+    }
+
+    fun write(e: SharedPreferences.Editor, s: AppSettings): SharedPreferences.Editor = e
+        .putString("theme", s.theme)
+        .putInt("fontSize", s.fontSize)
+        .putString("fontFamily", s.fontFamily)
+        .putInt("textColor", s.textColor)
+        .putInt("instrColor", s.instrColor)
+        .putFloat("lineHeight", s.lineHeight)
+        .putString("align", s.align)
+        .putBoolean("nikud", s.nikud)
+        .putBoolean("teamim", s.teamim)
+        .putString("divineName", s.divineName)
+        .putInt("margin", s.margin)
+        .putBoolean("keepScreenOn", s.keepScreenOn)
+        .putBoolean("volumeKeysPage", s.volumeKeysPage)
+        .putString("fontFile", s.fontFile)
+        .putBoolean("fullScreen", s.fullScreen)
+        .putBoolean("dynamicColor", s.dynamicColor)
+        .putString("uiColor", s.uiColor)
+        .putBoolean("clock", s.clock)
+        .putBoolean("alert", s.alert)
+        .putString("purimDate", s.purimDate)
+        .putString("gender", s.gender)
+        .putInt("alertMinutes", s.alertMinutes)
+        .putInt("alertSeconds", s.alertSeconds)
+        .putBoolean("alertAll", s.alertAll)
+        .putString("alertPrayers", JSONArray(s.alertPrayers.toList()).toString())
+        .putString("tehillimMode", s.tehillimMode)
+        .putInt("tehillimPerDay", s.tehillimPerDay)
+        .putLong("tehillimStart", s.tehillimStart)
+        .putString("tehillimDays", JSONArray(s.tehillimDays.sorted().map { it.toString() }).toString())
+        .putBoolean("tehillimYomTov", s.tehillimYomTov)
+        .putBoolean("tehillimReminder", s.tehillimReminder)
+        .putInt("tehillimReminderMin", s.tehillimReminderMin)
+        .putString("reminderSound", s.reminderSound)
+        .putInt("keyScrollLines", s.keyScrollLines)
+        .putBoolean("digitSpeedKeys", s.digitSpeedKeys)
+        .putString("homeOrder", JSONArray(s.homeOrder).toString())
+        .putString("homeHidden", JSONArray(s.homeHidden.toList()).toString())
+        .putBoolean("currentFirst", s.currentFirst)
+        .putString("customPrayers", JSONArray(s.customPrayers.map { it.toJson() }).toString())
+        .putString("nusach", s.nusach)
+        .putBoolean("withMinyan", s.withMinyan)
+        .putBoolean("autoScroll", s.autoScroll)
+        .putInt("scrollSpeed", s.scrollSpeed)
+        .putString("cityId", s.cityId)
+        .putString("gpsLat", s.gpsLat.toString())
+        .putString("gpsLon", s.gpsLon.toString())
+        .putString("gpsElevation", s.gpsElevation.toString())
+        .putString("gpsTz", s.gpsTz)
+        .putString("reminders", JSONArray(s.reminders.map { it.toJson() }).toString())
+        .putString("rules", JSONArray(s.rules.map { it.toJson() }).toString())
+        .putBoolean(K_MIGRATED, true)
+
+    private fun strList(s: String): List<String> =
+        runCatching { JSONArray(s).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
 }
 
-private fun strList(s: String): List<String> =
-    runCatching { JSONArray(s).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
+/**
+ * Reads the settings file of version 0.5.x (androidx DataStore, a small protobuf map) once,
+ * into SharedPreferences. Keys and types are the same as before.
+ */
+object LegacyDataStore {
+    fun migrate(c: Context, p: SharedPreferences) {
+        val e = p.edit()
+        runCatching {
+            val f = java.io.File(c.filesDir, "datastore/settings.preferences_pb")
+            if (f.isFile) decode(f.readBytes()).forEach { (k, v) ->
+                when (v) {
+                    is Boolean -> e.putBoolean(k, v)
+                    is Float -> e.putFloat(k, v)
+                    is Int -> e.putInt(k, v)
+                    is Long -> e.putLong(k, v)
+                    is Double -> e.putString(k, v.toString())
+                    is String -> e.putString(k, v)
+                }
+            }
+        }
+        e.putBoolean(Store.K_MIGRATED, true).commit()
+    }
 
-class SettingsRepo(private val context: Context) {
-    val flow: Flow<AppSettings> = context.dataStore.data.map { it.toSettings() }
+    /** key -> Boolean | Float | Int | Long | Double | String. Unknown value kinds are skipped. */
+    fun decode(b: ByteArray): Map<String, Any> {
+        val out = LinkedHashMap<String, Any>()
+        val top = Pb(b, 0, b.size)
+        while (top.more()) {
+            val (field, wire) = top.tag()
+            if (field == 1 && wire == 2) {
+                val entry = top.sub()
+                var key: String? = null
+                var value: Any? = null
+                while (entry.more()) {
+                    val (f, w) = entry.tag()
+                    when {
+                        f == 1 && w == 2 -> key = entry.string()
+                        f == 2 && w == 2 -> value = valueOf(entry.sub())
+                        else -> entry.skip(w)
+                    }
+                }
+                if (key != null && value != null) out[key] = value
+            } else top.skip(wire)
+        }
+        return out
+    }
 
-    suspend fun get(): AppSettings = flow.first()
+    private fun valueOf(v: Pb): Any? {
+        var r: Any? = null
+        while (v.more()) {
+            val (f, w) = v.tag()
+            r = when {
+                f == 1 && w == 0 -> v.varint() != 0L
+                f == 2 && w == 5 -> java.lang.Float.intBitsToFloat(v.fixed32())
+                f == 3 && w == 0 -> v.varint().toInt()
+                f == 4 && w == 0 -> v.varint()
+                f == 5 && w == 2 -> v.string()
+                f == 7 && w == 1 -> java.lang.Double.longBitsToDouble(v.fixed64())
+                else -> { v.skip(w); r }
+            }
+        }
+        return r
+    }
 
-    /** For broadcast receivers and widgets that cannot suspend comfortably. */
-    fun getBlocking(): AppSettings = runBlocking { get() }
-
-    suspend fun update(block: (AppSettings) -> AppSettings) {
-        context.dataStore.edit { p ->
-            val s = block(p.toSettings())
-            p[Keys.theme] = s.theme
-            p[Keys.fontSize] = s.fontSize
-            p[Keys.fontFamily] = s.fontFamily
-            p[Keys.textColor] = s.textColor
-            p[Keys.instrColor] = s.instrColor
-            p[Keys.lineHeight] = s.lineHeight
-            p[Keys.align] = s.align
-            p[Keys.nikud] = s.nikud
-            p[Keys.teamim] = s.teamim
-            p[Keys.divineName] = s.divineName
-            p[Keys.margin] = s.margin
-            p[Keys.keepScreenOn] = s.keepScreenOn
-            p[Keys.volumeKeysPage] = s.volumeKeysPage
-            p[Keys.fontFile] = s.fontFile
-            p[Keys.fullScreen] = s.fullScreen
-            p[Keys.dynamicColor] = s.dynamicColor
-            p[Keys.uiColor] = s.uiColor
-            p[Keys.clock] = s.clock
-            p[Keys.alert] = s.alert
-            p[Keys.purimDate] = s.purimDate
-            p[Keys.gender] = s.gender
-            p[Keys.alertMinutes] = s.alertMinutes
-            p[Keys.alertSeconds] = s.alertSeconds
-            p[Keys.alertAll] = s.alertAll
-            p[Keys.alertPrayers] = JSONArray(s.alertPrayers.toList()).toString()
-            p[Keys.tehillimMode] = s.tehillimMode
-            p[Keys.tehillimPerDay] = s.tehillimPerDay
-            p[Keys.tehillimStart] = s.tehillimStart
-            p[Keys.tehillimDays] = JSONArray(s.tehillimDays.sorted().map { it.toString() }).toString()
-            p[Keys.tehillimYomTov] = s.tehillimYomTov
-            p[Keys.tehillimReminder] = s.tehillimReminder
-            p[Keys.tehillimReminderMin] = s.tehillimReminderMin
-            p[Keys.reminderSound] = s.reminderSound
-            p[Keys.keyScrollLines] = s.keyScrollLines
-            p[Keys.digitSpeedKeys] = s.digitSpeedKeys
-            p[Keys.homeOrder] = JSONArray(s.homeOrder).toString()
-            p[Keys.homeHidden] = JSONArray(s.homeHidden.toList()).toString()
-            p[Keys.currentFirst] = s.currentFirst
-            p[Keys.customPrayers] = JSONArray(s.customPrayers.map { it.toJson() }).toString()
-            p[Keys.nusach] = s.nusach
-            p[Keys.withMinyan] = s.withMinyan
-            p[Keys.autoScroll] = s.autoScroll
-            p[Keys.scrollSpeed] = s.scrollSpeed
-            p[Keys.cityId] = s.cityId
-            p[Keys.gpsLat] = s.gpsLat
-            p[Keys.gpsLon] = s.gpsLon
-            p[Keys.gpsElevation] = s.gpsElevation
-            p[Keys.gpsTz] = s.gpsTz
-            p[Keys.reminders] = JSONArray(s.reminders.map { it.toJson() }).toString()
-            p[Keys.rules] = JSONArray(s.rules.map { it.toJson() }).toString()
+    private class Pb(val b: ByteArray, var pos: Int, val end: Int) {
+        fun more() = pos < end
+        fun varint(): Long {
+            var shift = 0; var r = 0L
+            while (true) {
+                val x = b[pos++].toInt() and 0xFF
+                r = r or ((x and 0x7F).toLong() shl shift)
+                if (x and 0x80 == 0) return r
+                shift += 7
+            }
+        }
+        fun tag(): Pair<Int, Int> { val t = varint().toInt(); return (t ushr 3) to (t and 7) }
+        fun sub(): Pb { val n = varint().toInt(); val s = Pb(b, pos, pos + n); pos += n; return s }
+        fun string(): String { val n = varint().toInt(); val s = String(b, pos, n, Charsets.UTF_8); pos += n; return s }
+        fun fixed32(): Int { var r = 0; for (i in 0 until 4) r = r or ((b[pos++].toInt() and 0xFF) shl (8 * i)); return r }
+        fun fixed64(): Long { var r = 0L; for (i in 0 until 8) r = r or ((b[pos++].toLong() and 0xFF) shl (8 * i)); return r }
+        fun skip(wire: Int) {
+            when (wire) {
+                0 -> varint()
+                1 -> pos += 8
+                2 -> { val n = varint().toInt(); pos += n }
+                5 -> pos += 4
+                else -> pos = end
+            }
         }
     }
 }

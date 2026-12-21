@@ -5,7 +5,7 @@ import com.siduri.app.prayer.Tehillim
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
+import com.siduri.app.util.LocalDate
 
 class TehillimTest {
     @Test fun divisionsCoverTheBook() {

@@ -220,16 +220,34 @@
     return html;
   }
   function paint(keepScroll) {
-    var sc = doc.scrollingElement || doc.documentElement;
+    var sc = scroller();
     var ratio = keepScroll && sc.scrollHeight > 0 ? sc.scrollTop / sc.scrollHeight : 0;
     content().innerHTML = '<div class="prayer">' + transform(state.raw) + '</div>';
     if (keepScroll) sc.scrollTop = ratio * sc.scrollHeight;
   }
+  var DEFAULT_COLORS = { bg: '#fffdf8', text: '#1b1b1b', instr: '#6b5b3e', accent: '#8a5a00', subtle: 'rgba(138,90,0,0.14)', dark: false };
+  // Concrete values instead of CSS variables (Android 4.4's WebView has none).
+  function dynCss(d, c, fam) {
+    var bg = c.bg || DEFAULT_COLORS.bg, text = c.text || DEFAULT_COLORS.text, instr = c.instr || DEFAULT_COLORS.instr,
+      accent = c.accent || DEFAULT_COLORS.accent, subtle = c.subtle || DEFAULT_COLORS.subtle;
+    return [
+      'html{background:' + bg + '}',
+      'body{background:' + bg + ';color:' + text + ';font-family:' + fam + ';font-size:' + d.fontSize + 'px;line-height:' + d.lineHeight + ';padding:' + d.margin + 'px;padding-bottom:40vh}',
+      '.s-section,.s-line b,.prayer b{color:' + accent + '}',
+      '.s-subsection{color:' + instr + '}',
+      '.s-instruction{color:' + instr + ';border-right:2px solid ' + instr + '}',
+      '.s-special{background:' + subtle + ';border-right:3px solid ' + accent + '}',
+      '.s-minyan-note{color:' + instr + ';border:1px dashed ' + instr + '}',
+      '.s-optional,.s-group{border:1px solid ' + subtle + '}',
+      '.s-optional>summary,.s-group>summary{color:' + instr + '}',
+      '.s-optional>summary:before,.s-group>summary:before{color:' + accent + '}',
+      '.state{color:' + instr + '}',
+      '.spinner{border:3px solid ' + subtle + ';border-top-color:' + accent + '}',
+      '::selection{background:' + subtle + '}'
+    ].join('\n');
+  }
   function applyCss() {
-    var d = state.display, r = doc.documentElement.style, c = d.colors || {};
-    r.setProperty('--fs', d.fontSize + 'px');
-    r.setProperty('--lh', String(d.lineHeight));
-    r.setProperty('--pad', d.margin + 'px');
+    var d = state.display, c = d.colors || {};
     // A font file from the device (imported or a system font) is served by the app at fontUrl.
     var fam = d.fontFamily;
     if (d.fontUrl) {
@@ -239,18 +257,22 @@
       if (st.textContent !== css) st.textContent = css;
       fam = 'SiduriUserFont';
     }
-    r.setProperty('--ff', fam ? '"' + fam + '", "Frank Ruhl Libre", serif' : 'serif');
-    if (c.bg) r.setProperty('--bg', c.bg);
-    if (c.text) r.setProperty('--text', c.text);
-    if (c.instr) r.setProperty('--instr', c.instr);
-    if (c.accent) r.setProperty('--accent', c.accent);
-    if (c.subtle) r.setProperty('--subtle', c.subtle);
+    fam = fam ? '"' + fam + '", "Frank Ruhl Libre", serif' : 'serif';
+    var dyn = doc.getElementById('dyn');
+    if (!dyn) { dyn = doc.createElement('style'); dyn.id = 'dyn'; doc.head.appendChild(dyn); }
+    var cssText = dynCss(d, c, fam);
+    if (dyn.textContent !== cssText) dyn.textContent = cssText;
     doc.documentElement.setAttribute('data-align', d.align === 'justify' ? 'justify' : 'right');
     doc.documentElement.setAttribute('data-dark', c.dark ? '1' : '0');
   }
 
   /* ────────────── scrolling ────────────── */
-  function scroller() { return doc.scrollingElement || doc.documentElement; }
+  // Before Chrome 61 (Android 4.4–7 WebViews) the page scrolls on <body>, and there is no scrollingElement.
+  function scroller() {
+    if (doc.scrollingElement) return doc.scrollingElement;
+    var ua = (global.navigator && global.navigator.userAgent) || '';
+    return /AppleWebKit/.test(ua) && doc.body ? doc.body : doc.documentElement;
+  }
   function page(dir) {
     var sc = scroller(), h = global.innerHeight;
     // keep one line of overlap so the reader doesn't lose their place

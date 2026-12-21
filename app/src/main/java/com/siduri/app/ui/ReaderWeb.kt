@@ -8,27 +8,21 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
-import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.webkit.WebViewAssetLoader
 import com.siduri.app.data.AppSettings
 import com.siduri.app.prayer.Prayer
 import com.siduri.app.prayer.Tehillim
+import com.siduri.app.util.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.LocalDate
 
 /** Colors the reader page uses, as CSS strings. */
 data class ReaderColors(val bg: Int, val text: Int, val instr: Int, val accent: Int, val dark: Boolean)
 
-fun readerColors(s: AppSettings, dark: Boolean): ReaderColors {
-    val base = if (dark) {
-        ReaderColors(Color.BLACK, 0xFFE8E6E3.toInt(), 0xFFB3A48A.toInt(), 0xFFE0B050.toInt(), true)
-    } else {
-        ReaderColors(0xFFFFFDF8.toInt(), 0xFF1B1B1B.toInt(), 0xFF6B5B3E.toInt(), 0xFF8A5A00.toInt(), false)
-    }
+fun readerColors(s: AppSettings, t: Theme): ReaderColors {
+    val base = ReaderColors(t.readerBg, t.readerText, t.readerInstr, t.readerAccent, t.dark)
     return base.copy(
         text = if (s.textColor != 0) s.textColor else base.text,
         instr = if (s.instrColor != 0) s.instrColor else base.instr,
@@ -56,7 +50,8 @@ fun displayJson(s: AppSettings, c: ReaderColors): JSONObject = JSONObject()
             .put("accent", c.accent.css()).put("subtle", c.accent.cssAlpha(0.14)).put("dark", c.dark),
     )
 
-const val DEVFONT_PREFIX = "https://appassets.androidplatform.net/devfont/"
+const val ORIGIN = "https://appassets.androidplatform.net/"
+const val DEVFONT_PREFIX = ORIGIN + "devfont/"
 private const val B64 = android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
 
 /** The file path travels base64-encoded so no slashes reach the URL path. */
@@ -159,12 +154,10 @@ class ReaderWeb(context: Context) {
         js("SiduriReader.navFor($id, ${JSONObject.quote(params.toString())})")
     }
 
+    private val assets = Assets(context.applicationContext)
+
     @SuppressLint("SetJavaScriptEnabled")
     val view: WebView = WebView(context.applicationContext).apply {
-        val loader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context.applicationContext))
-            .addPathHandler("/devfont/", DeviceFontHandler(context.applicationContext))
-            .build()
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.textZoom = 100
@@ -180,13 +173,19 @@ class ReaderWeb(context: Context) {
         layoutDirection = View.LAYOUT_DIRECTION_RTL
         addJavascriptInterface(ReaderBridge { relay }, "SiduriHost")
         webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                loader.shouldInterceptRequest(request.url)
+            // The String versions exist on every Android version (the newer ones call them by default).
+            @Deprecated("API 21 has a newer form; this one covers Android 4.4 too")
+            override fun shouldInterceptRequest(view: WebView, url: String): WebResourceResponse? = assets.serve(url)
 
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+            @Deprecated("API 24 has a newer form; this one covers Android 4.4 too")
+            override fun shouldOverrideUrlLoading(view: WebView, url: String) = true
         }
-        loadUrl("https://appassets.androidplatform.net/assets/siddur/reader.html")
+        loadUrl(ORIGIN + "assets/siddur/reader.html")
     }
+
+    /** The page reports nothing within this time: show it to the user rather than wait forever. */
+    val createdAt = android.os.SystemClock.elapsedRealtime()
+
     private fun markReady() {
         ready = true
         pending.forEach { view.evaluateJavascript(it, null) }
@@ -217,18 +216,51 @@ class ReaderWeb(context: Context) {
 }
 
 /**
- * Serves a font file chosen by the user: one imported into the app's files, or a
- * system font. Nothing outside those two folders is served.
+ * Serves the reader page from the APK's assets at https://appassets.androidplatform.net/assets/…
+ * (an https origin, so fonts and scripts load as on any web page), and a font file chosen by the
+ * user at …/devfont/…: one imported into the app's files, or a system font. Nothing else is served.
  */
-class DeviceFontHandler(private val context: Context) : WebViewAssetLoader.PathHandler {
-    override fun handle(path: String): WebResourceResponse? {
+class Assets(private val context: Context) {
+    fun serve(url: String): WebResourceResponse? {
+        if (!url.startsWith(ORIGIN)) return null
+        val path = url.substring(ORIGIN.length).substringBefore('?').substringBefore('#')
+        return runCatching {
+            when {
+                path.startsWith("assets/") -> {
+                    val name = android.net.Uri.decode(path.removePrefix("assets/"))
+                    if (name.contains("..")) null
+                    else WebResourceResponse(mime(name), if (isText(name)) "UTF-8" else null, context.assets.open(name))
+                }
+                path.startsWith("devfont/") -> deviceFont(path)
+                else -> null
+            }
+        }.getOrNull() ?: WebResourceResponse("text/plain", "UTF-8", java.io.ByteArrayInputStream(ByteArray(0)))
+    }
+
+    private fun deviceFont(path: String): WebResourceResponse? {
         val encoded = path.substringAfterLast('/').substringBeforeLast('.')
         val decoded = runCatching { String(android.util.Base64.decode(encoded, B64)) }.getOrNull() ?: return null
         val f = java.io.File(decoded).canonicalFile
         val allowed = listOf(java.io.File(context.filesDir, "fonts").canonicalPath, "/system/fonts", "/product/fonts")
         if (allowed.none { f.path.startsWith("$it/") } || !f.isFile) return null
-        val mime = if (f.name.endsWith(".otf", true)) "font/otf" else "font/ttf"
-        return WebResourceResponse(mime, null, f.inputStream())
+        return WebResourceResponse(mime(f.name), null, f.inputStream())
+    }
+
+    companion object {
+        fun mime(name: String): String = when (name.substringAfterLast('.').lowercase()) {
+            "html" -> "text/html"
+            "js" -> "application/javascript"
+            "css" -> "text/css"
+            "json" -> "application/json"
+            "ttf" -> "font/ttf"
+            "otf" -> "font/otf"
+            "woff" -> "font/woff"
+            "woff2" -> "font/woff2"
+            "svg" -> "image/svg+xml"
+            "png" -> "image/png"
+            else -> "application/octet-stream"
+        }
+        fun isText(name: String) = mime(name).let { it.startsWith("text/") || it.endsWith("javascript") || it.endsWith("json") }
     }
 }
 

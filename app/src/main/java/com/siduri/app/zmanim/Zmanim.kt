@@ -5,8 +5,7 @@ import com.kosherjava.zmanim.hebrewcalendar.HebrewDateFormatter
 import com.kosherjava.zmanim.hebrewcalendar.JewishCalendar
 import com.kosherjava.zmanim.util.GeoLocation
 import com.siduri.app.data.AppSettings
-import java.time.LocalDate
-import java.time.ZoneId
+import com.siduri.app.util.LocalDate
 import java.util.Date
 import java.util.GregorianCalendar
 import java.util.TimeZone
@@ -42,7 +41,7 @@ data class Place(
     val tz: String,
     val israel: Boolean,
 ) {
-    val zone: ZoneId get() = runCatching { ZoneId.of(tz) }.getOrDefault(ZoneId.systemDefault())
+    val timeZone: TimeZone get() = TimeZone.getTimeZone(tz)
 
     companion object {
         fun from(s: AppSettings): Place {
@@ -78,7 +77,7 @@ object ZmanimCalc {
     }
 
     fun jewishCalendar(date: LocalDate, israel: Boolean): JewishCalendar =
-        JewishCalendar(date).apply { inIsrael = israel }
+        JewishCalendar(GregorianCalendar(date.year, date.monthValue - 1, date.dayOfMonth)).apply { inIsrael = israel }
 
     fun zmanim(date: LocalDate, place: Place): List<Zman> {
         val c = calendarFor(date, place)
@@ -126,13 +125,9 @@ object ZmanimCalc {
 }
 
 /** Calendar date of "now" in the place's time zone. */
-fun todayAt(place: Place, now: Date = Date()): LocalDate =
-    now.toInstant().atZone(place.zone).toLocalDate()
+fun todayAt(place: Place, now: Date = Date()): LocalDate = LocalDate.at(now.time, place.timeZone)
 
-fun Date.minutesOfDay(place: Place): Int {
-    val z = toInstant().atZone(place.zone)
-    return z.hour * 60 + z.minute
-}
+fun Date.minutesOfDay(place: Place): Int = com.siduri.app.util.minutesOfDay(time, place.timeZone)
 
 /** 1 = Sunday … 7 = Saturday, as in java.util.Calendar. */
 fun LocalDate.sundayFirstDow(): Int = dayOfWeek.value % 7 + 1

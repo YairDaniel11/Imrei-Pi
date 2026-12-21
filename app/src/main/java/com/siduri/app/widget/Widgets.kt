@@ -1,48 +1,27 @@
 package com.siduri.app.widget
 
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.glance.GlanceId
-import androidx.glance.GlanceModifier
-import androidx.glance.action.clickable
-import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.SizeMode
-import androidx.glance.LocalSize
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.cornerRadius
-import androidx.glance.appwidget.lazy.LazyColumn
-import androidx.glance.appwidget.lazy.items
-import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
-import androidx.glance.background
-import androidx.glance.color.ColorProvider
-import androidx.glance.currentState
-import androidx.glance.layout.Alignment
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
-import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
-import androidx.glance.layout.padding
-import androidx.glance.state.GlanceStateDefinition
-import androidx.glance.state.PreferencesGlanceStateDefinition
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextAlign
-import androidx.glance.text.TextStyle
+import android.graphics.Typeface
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import android.widget.RemoteViews
 import com.siduri.app.MainActivity
+import com.siduri.app.R
+import com.siduri.app.data.AppSettings
 import com.siduri.app.data.SettingsRepo
 import com.siduri.app.prayer.DayModel
-import com.siduri.app.prayer.Prayers
+import com.siduri.app.prayer.findPrayer
 import com.siduri.app.prayer.orderedPrayers
+import com.siduri.app.reminders.PI_FLAGS
+import com.siduri.app.ui.Theme
+import com.siduri.app.ui.Themes
 import com.siduri.app.zmanim.ZmanKey
 import com.siduri.app.zmanim.ZmanimCalc
 import java.text.SimpleDateFormat
@@ -50,152 +29,118 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+/** Home-screen widgets, as plain RemoteViews (they work from Android 4.4). */
 object Widgets {
-    suspend fun updateAll(context: Context) {
-        runCatching { CurrentPrayerWidget().updateAll(context) }
-        runCatching { CustomPrayerWidget().updateAll(context) }
-        runCatching { ZmanimWidget().updateAll(context) }
+    fun updateAll(context: Context) {
+        val c = context.applicationContext
+        Thread {
+            runCatching { update(c, CurrentPrayerWidgetReceiver::class.java) }
+            runCatching { update(c, CustomPrayerWidgetReceiver::class.java) }
+            runCatching { update(c, ZmanimWidgetReceiver::class.java) }
+        }.start()
     }
-}
 
-// Day/night colors (the widget follows the system theme)
-private val Bg = ColorProvider(day = Color(0xF2FFF8EC), night = Color(0xF2141210))
-private val Fg = ColorProvider(day = Color(0xFF1B1B1B), night = Color(0xFFEDE6DA))
-private val Sub = ColorProvider(day = Color(0xFF6B5B3E), night = Color(0xFFB3A48A))
-private val Accent = ColorProvider(day = Color(0xFF7A4F00), night = Color(0xFFF2BD62))
-
-private fun openIntent(context: Context, prayerId: String?): Intent =
-    if (prayerId == null) Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
-    else MainActivity.intentFor(context, prayerId).setData(android.net.Uri.parse("siduri://open/$prayerId"))
-
-@Composable
-private fun Card(content: @Composable () -> Unit, onClick: Intent) {
-    Column(
-        modifier = GlanceModifier.fillMaxSize().background(Bg).cornerRadius(14.dp).padding(8.dp)
-            .clickable(actionStartActivity(onClick)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) { content() }
-}
-
-@Composable
-private fun PrayerCard(context: Context, label: String, title: String, sub: String, prayerId: String?) {
-    val size = LocalSize.current
-    val k = (minOf(size.width.value / 110f, size.height.value / 80f)).coerceIn(1f, 2.2f)
-    Card(onClick = openIntent(context, prayerId), content = {
-        Text(label, style = TextStyle(color = Sub, fontSize = (11 * k).sp, textAlign = TextAlign.Center), modifier = GlanceModifier.fillMaxWidth())
-        Text(title, style = TextStyle(color = Accent, fontSize = (22 * k).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
-            modifier = GlanceModifier.fillMaxWidth(), maxLines = 1)
-        if (sub.isNotBlank()) {
-            Text(sub, style = TextStyle(color = Fg, fontSize = (12 * k).sp, textAlign = TextAlign.Center), modifier = GlanceModifier.fillMaxWidth(), maxLines = 2)
-        }
-    })
-}
-
-/** Tap to open the prayer of this hour. */
-class CurrentPrayerWidget : GlanceAppWidget() {
-    // lay out for the size the widget actually has, not the smallest one
-    override val sizeMode: SizeMode = SizeMode.Exact
-
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val s = SettingsRepo(context).get()
-        val day = DayModel.compute(s)
-        val list = orderedPrayers(s, day)
-        provideContent {
-            val p = list.firstOrNull()
-            if (p == null) PrayerCard(context, day.hebrewDate, "שבת שלום", "", null)
-            else PrayerCard(context, "תפילה עכשיו", p.title, day.hebrewDate, MainActivity.CURRENT)
-        }
-    }
-}
-
-/** A prayer the user picked when adding the widget. */
-class CustomPrayerWidget : GlanceAppWidget() {
-    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
-    override val sizeMode: SizeMode = SizeMode.Exact
-
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val s = SettingsRepo(context).get()
-        val day = DayModel.compute(s)
-        provideContent {
-            val prefs = currentState<Preferences>()
-            val p = prefs[PRAYER_KEY]?.let { com.siduri.app.prayer.findPrayer(s, it) }
-            when {
-                p == null -> PrayerCard(context, "אמרי פי", "בחרו תפילה", "", null)
-                day.restDay || day.isForbidden(p) -> PrayerCard(context, p.title, "שבת שלום", "", null)
-                else -> PrayerCard(context, "אמרי פי", p.title, "", p.id)
+    private fun update(c: Context, cls: Class<*>) {
+        val m = AppWidgetManager.getInstance(c)
+        val ids = m.getAppWidgetIds(ComponentName(c, cls))
+        if (ids.isEmpty()) return
+        val s = SettingsRepo(c).get()
+        for (id in ids) {
+            val v = when (cls) {
+                CurrentPrayerWidgetReceiver::class.java -> current(c, s)
+                CustomPrayerWidgetReceiver::class.java -> custom(c, s, id)
+                else -> zmanim(c, s)
             }
+            m.updateAppWidget(id, v)
         }
     }
 
-    companion object {
-        val PRAYER_KEY = stringPreferencesKey("prayer")
+    private fun theme(s: AppSettings): Theme {
+        val night = runCatching { DayModel.compute(s).current == "svc:maariv" }.getOrDefault(false)
+        return Themes.resolve(s.theme, night, false)
     }
-}
 
-/** Today's zmanim; the next one is highlighted. */
-class ZmanimWidget : GlanceAppWidget() {
-    // lay out for the size the widget actually has, not the smallest one
-    override val sizeMode: SizeMode = SizeMode.Exact
+    private fun openIntent(c: Context, prayerId: String?, code: Int): PendingIntent {
+        val i = if (prayerId == null) Intent(c, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        else MainActivity.intentFor(c, prayerId).setData(android.net.Uri.parse("siduri://open/$prayerId"))
+        return PendingIntent.getActivity(c, code, i, PI_FLAGS)
+    }
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val s = SettingsRepo(context).get()
+    private fun card(c: Context, t: Theme, label: String, title: String, sub: String, prayerId: String?, code: Int): RemoteViews =
+        RemoteViews(c.packageName, R.layout.widget_prayer).apply {
+            setInt(R.id.widget_root, "setBackgroundResource", if (t.dark) R.drawable.widget_bg_dark else R.drawable.widget_bg_light)
+            setTextViewText(R.id.widget_label, label)
+            setTextColor(R.id.widget_label, t.sub)
+            setTextViewText(R.id.widget_title, title)
+            setTextColor(R.id.widget_title, t.readerAccent)
+            setTextViewText(R.id.widget_sub, sub)
+            setTextColor(R.id.widget_sub, t.text)
+            setOnClickPendingIntent(R.id.widget_root, openIntent(c, prayerId, code))
+        }
+
+    /** Tap to open the prayer of this hour. */
+    private fun current(c: Context, s: AppSettings): RemoteViews {
+        val day = DayModel.compute(s)
+        val p = orderedPrayers(s, day).firstOrNull()
+        val t = theme(s)
+        return if (p == null) card(c, t, day.hebrewDate, "שבת שלום", "", null, 1)
+        else card(c, t, "תפילה עכשיו", p.title, day.hebrewDate, MainActivity.CURRENT, 1)
+    }
+
+    /** A prayer the user picked when adding the widget. */
+    private fun custom(c: Context, s: AppSettings, id: Int): RemoteViews {
+        val day = DayModel.compute(s)
+        val p = prayerFor(c, id)?.let { findPrayer(s, it) }
+        val t = theme(s)
+        return when {
+            p == null -> card(c, t, "אמרי פי", "בחרו תפילה", "", null, 1000 + id)
+            day.restDay || day.isForbidden(p) -> card(c, t, p.title, "שבת שלום", "", null, 1000 + id)
+            else -> card(c, t, "אמרי פי", p.title, "", p.id, 1000 + id)
+        }
+    }
+
+    /** Today's zmanim; the next one in bold. */
+    private fun zmanim(c: Context, s: AppSettings): RemoteViews {
         val day = DayModel.compute(s)
         val now = Date()
+        val t = theme(s)
         val list = ZmanimCalc.zmanim(day.civilToday, day.place).filter { it.key != ZmanKey.CHATZOS_LAYLA }
         val next = list.firstOrNull { it.time.after(now) }?.key
         val fmt = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = TimeZone.getTimeZone(day.place.tz) }
-        provideContent { ZmanimContent(context, day, list.map { Triple(it.key, fmt.format(it.time), it.time.before(now)) }, next) }
-    }
-}
-
-@Composable
-private fun ZmanimContent(
-    context: Context,
-    day: DayModel,
-    rows: List<Triple<ZmanKey, String, Boolean>>,
-    next: ZmanKey?,
-) {
-    val size = LocalSize.current
-    // two columns when wide; text grows with the room there is
-    val cols = if (size.width.value >= 300f && rows.size > 6) 2 else 1
-    val perCol = (rows.size + cols - 1) / cols
-    val rowH = ((size.height.value - 30f) / perCol).coerceAtLeast(14f)
-    val fs = (rowH * 0.62f).coerceIn(12f, minOf(20f, size.width.value / cols / 11f).coerceAtLeast(12f))
-    Column(
-        modifier = GlanceModifier.fillMaxSize().background(Bg).cornerRadius(14.dp).padding(horizontal = 8.dp, vertical = 6.dp),
-    ) {
-        Text(
-            "${day.hebrewDate} · ${day.place.name}",
-            style = TextStyle(color = Accent, fontSize = (fs + 1).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
-            modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity(openIntent(context, null))),
-            maxLines = 1,
-        )
-        Spacer(GlanceModifier.height(2.dp))
-        if (cols == 1) {
-            LazyColumn(GlanceModifier.fillMaxWidth()) {
-                items(rows) { r -> ZmanRow(r, r.first == next, fs) }
+        val sb = SpannableStringBuilder()
+        list.forEach { z ->
+            val st = sb.length
+            sb.append(fmt.format(z.time)).append("  ").append(z.key.label).append('\n')
+            val color = when {
+                z.key == next -> t.readerAccent
+                z.time.before(now) -> t.sub
+                else -> t.text
             }
-        } else {
-            Row(GlanceModifier.fillMaxSize()) {
-                for (c in 0 until cols) {  // the first half comes first in the reading direction
-                    Column(GlanceModifier.defaultWeight().padding(horizontal = 4.dp)) {
-                        rows.drop(c * perCol).take(perCol).forEach { r -> ZmanRow(r, r.first == next, fs) }
-                    }
-                }
-            }
+            sb.setSpan(ForegroundColorSpan(color), st, sb.length - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (z.key == next) sb.setSpan(StyleSpan(Typeface.BOLD), st, sb.length - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        if (sb.isNotEmpty()) sb.delete(sb.length - 1, sb.length)
+        return RemoteViews(c.packageName, R.layout.widget_zmanim).apply {
+            setInt(R.id.widget_root, "setBackgroundResource", if (t.dark) R.drawable.widget_bg_dark else R.drawable.widget_bg_light)
+            setTextViewText(R.id.widget_title, "${day.hebrewDate} · ${day.place.name}")
+            setTextColor(R.id.widget_title, t.readerAccent)
+            setTextViewText(R.id.widget_list, sb)
+            setOnClickPendingIntent(R.id.widget_root, openIntent(c, null, 2))
         }
     }
+
+    private fun prefs(c: Context) = c.getSharedPreferences("widgets", Context.MODE_PRIVATE)
+    fun prayerFor(c: Context, widgetId: Int): String? = prefs(c).getString("w$widgetId", null)
+    fun setPrayer(c: Context, widgetId: Int, prayerId: String) { prefs(c).edit().putString("w$widgetId", prayerId).commit() }
+    fun forget(c: Context, ids: IntArray) { prefs(c).edit().apply { ids.forEach { remove("w$it") } }.apply() }
 }
 
-@Composable
-private fun ZmanRow(r: Triple<ZmanKey, String, Boolean>, isNext: Boolean, fs: Float) {
-    val (k, t, past) = r
-    val style = TextStyle(color = if (isNext) Accent else if (past) Sub else Fg, fontSize = fs.sp,
-        fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal)
-    Row(GlanceModifier.fillMaxWidth().padding(vertical = 1.dp)) {
-        // Text order follows the system layout direction; align each cell to the right for Hebrew.
-        Text(t, style = style.copy(textAlign = TextAlign.Left), modifier = GlanceModifier.defaultWeight(), maxLines = 1)
-        Text(k.label, style = style.copy(textAlign = TextAlign.Right), modifier = GlanceModifier.defaultWeight(), maxLines = 1)
-    }
+open class BaseWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = Widgets.updateAll(context)
+}
+
+class CurrentPrayerWidgetReceiver : BaseWidget()
+class ZmanimWidgetReceiver : BaseWidget()
+class CustomPrayerWidgetReceiver : BaseWidget() {
+    override fun onDeleted(context: Context, ids: IntArray) = Widgets.forget(context, ids)
 }

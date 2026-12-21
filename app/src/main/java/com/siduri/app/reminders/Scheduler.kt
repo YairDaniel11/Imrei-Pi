@@ -12,8 +12,7 @@ import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
+import android.app.Notification
 import com.siduri.app.MainActivity
 import com.siduri.app.R
 import com.siduri.app.data.SettingsRepo
@@ -22,10 +21,6 @@ import com.siduri.app.zmanim.Place
 import com.siduri.app.zmanim.ZmanKey
 import com.siduri.app.zmanim.ZmanimCalc
 import com.siduri.app.zmanim.todayAt
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,6 +31,9 @@ import java.util.TimeZone
  * reminder (its next occurrence), plus one alarm at the next point where the
  * current prayer changes, to refresh the widgets.
  */
+/** FLAG_IMMUTABLE exists from Android 6 (and is required from 12). */
+val PI_FLAGS: Int = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+
 object Scheduler {
     const val CHANNEL = "reminders"
     private const val ACTION_REMINDER = "com.siduri.app.REMINDER"
@@ -52,6 +50,7 @@ object Scheduler {
         else -> Uri.parse(sound)
     }
 
+    @android.annotation.TargetApi(21)
     private fun attrs(sound: String): AudioAttributes = AudioAttributes.Builder()
         .setUsage(if (sound == "notification" || sound == "silent") AudioAttributes.USAGE_NOTIFICATION else AudioAttributes.USAGE_ALARM)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -64,7 +63,7 @@ object Scheduler {
     fun channelFor(context: Context, sound: String): String {
         val id = CHANNEL + "_" + Integer.toHexString(sound.hashCode())
         if (Build.VERSION.SDK_INT >= 26) {
-            val nm = context.getSystemService(NotificationManager::class.java)
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.notificationChannels.filter { it.id.startsWith(CHANNEL) && it.id != id }.forEach { nm.deleteNotificationChannel(it.id) }
             if (nm.getNotificationChannel(id) == null) {
                 nm.createNotificationChannel(
@@ -87,13 +86,22 @@ object Scheduler {
     fun preview(context: Context, sound: String): Ringtone? {
         val uri = soundUri(sound) ?: return null
         return runCatching {
-            RingtoneManager.getRingtone(context, uri)?.apply { audioAttributes = attrs(sound); play() }
+            RingtoneManager.getRingtone(context, uri)?.apply {
+                if (Build.VERSION.SDK_INT >= 21) audioAttributes = attrs(sound)
+                else setLegacyStream(this, sound)
+                play()
+            }
         }.getOrNull()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setLegacyStream(r: Ringtone, sound: String) {
+        r.streamType = if (sound == "notification") android.media.AudioManager.STREAM_NOTIFICATION else android.media.AudioManager.STREAM_ALARM
     }
 
     fun rescheduleAll(context: Context) {
         val app = context.applicationContext
-        val am = app.getSystemService(AlarmManager::class.java) ?: return
+        val am = app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val settings = SettingsRepo(app).getBlocking()
         val place = Place.from(settings)
         val now = Date()
@@ -126,22 +134,25 @@ object Scheduler {
         val next = (ZmanimCalc.zmanim(today, place) + ZmanimCalc.zmanim(today.plusDays(1), place))
             .filter { it.key in keys && it.time.after(now) }
             .minByOrNull { it.time }?.time?.time
-        val midnight = today.plusDays(1).atStartOfDay(place.zone).toInstant().toEpochMilli() + 60_000
+        val midnight = today.plusDays(1).startMillis(place.timeZone) + 60_000
         val tick = minOf(next ?: midnight, midnight) + 5_000
         am.set(AlarmManager.RTC, tick, tickIntent(app))
     }
 
     private fun set(am: AlarmManager, at: Long, pi: PendingIntent) {
         val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
-        if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-        else am.setWindow(AlarmManager.RTC_WAKEUP, at, 60_000, pi)
+        when {
+            exact && Build.VERSION.SDK_INT >= 23 -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            exact -> am.setExact(AlarmManager.RTC_WAKEUP, at, pi)
+            else -> am.setWindow(AlarmManager.RTC_WAKEUP, at, 60_000, pi)
+        }
     }
 
     private fun reminderIntent(context: Context, id: String, key: ZmanKey?, minutes: Int, zmanTime: Long): PendingIntent {
         val i = Intent(context, AlarmReceiver::class.java).setAction(ACTION_REMINDER)
             .setData(android.net.Uri.parse("siduri://reminder/$id"))
             .putExtra("id", id).putExtra("zman", key?.name).putExtra("min", minutes).putExtra("time", zmanTime)
-        return PendingIntent.getBroadcast(context, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return PendingIntent.getBroadcast(context, 0, i, PI_FLAGS)
     }
 
     /** Next time at [minutes] past midnight that is not on Shabbat or Yom Tov (from candle lighting on the eve). */
@@ -149,7 +160,7 @@ object Scheduler {
         val today = todayAt(place, now)
         for (d in 0..10) {
             val date = today.plusDays(d.toLong())
-            val at = date.atStartOfDay(place.zone).plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
+            val at = date.startMillis(place.timeZone) + minutes * 60_000L
             if (at <= now.time) continue
             if (com.siduri.app.prayer.isAssurBemelacha(date, place.israel)) continue
             if (com.siduri.app.prayer.isAssurBemelacha(date.plusDays(1), place.israel)) {
@@ -164,7 +175,7 @@ object Scheduler {
     private fun tehillimIntent(context: Context): PendingIntent =
         PendingIntent.getBroadcast(
             context, 2, Intent(context, AlarmReceiver::class.java).setAction(ACTION_TEHILLIM),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            PI_FLAGS,
         )
 
     private fun notifyTehillim(context: Context) {
@@ -176,15 +187,14 @@ object Scheduler {
         val channel = channelFor(context, settings.reminderSound)
         val tap = PendingIntent.getActivity(
             context, 99, MainActivity.intentFor(context, com.siduri.app.prayer.Tehillim.ID_DAILY),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            PI_FLAGS,
         )
         val sound = soundUri(settings.reminderSound)
-        val n = NotificationCompat.Builder(context, channel)
+        val n = builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("תהילים יומי")
             .setContentText(label)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(Notification.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(tap)
             .apply {
@@ -192,13 +202,13 @@ object Scheduler {
                 if (settings.reminderSound != "silent") setVibrate(longArrayOf(0, 400, 200, 400))
             }
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(500, n) }
+        runCatching { (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(500, n) }
     }
 
     private fun tickIntent(context: Context): PendingIntent =
         PendingIntent.getBroadcast(
             context, 1, Intent(context, AlarmReceiver::class.java).setAction(ACTION_TICK),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            PI_FLAGS,
         )
 
     /** Which prayer a reminder's notification opens. */
@@ -209,6 +219,11 @@ object Scheduler {
         ZmanKey.TZEIT, ZmanKey.TZEIT_RT, ZmanKey.CHATZOS_LAYLA -> "svc:maariv"
         ZmanKey.CANDLES -> null
     }
+
+    @Suppress("DEPRECATION")
+    private fun builder(context: Context, channel: String): Notification.Builder =
+        (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, channel) else Notification.Builder(context))
+            .also { if (Build.VERSION.SDK_INT >= 21) it.setCategory(Notification.CATEGORY_REMINDER) }
 
     internal fun handle(context: Context, intent: Intent) {
         if (intent.action == ACTION_REMINDER) notify(context, intent)
@@ -230,15 +245,14 @@ object Scheduler {
             context, key.ordinal + 100,
             if (open != null) MainActivity.intentFor(context, open)
             else Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            PI_FLAGS,
         )
         val sound = soundUri(settings.reminderSound)
-        val n = NotificationCompat.Builder(context, channel)
+        val n = builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(key.label)
             .setContentText(text)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(Notification.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(tap)
             .apply {
@@ -247,21 +261,19 @@ object Scheduler {
                 if (settings.reminderSound != "silent") setVibrate(longArrayOf(0, 400, 200, 400))
             }
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(key.ordinal + 1, n) }
+        runCatching { (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(key.ordinal + 1, n) }
     }
 }
-
-private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
-        receiverScope.launch {
+        Thread {
             try {
-                Scheduler.handle(context.applicationContext, intent)
-                Widgets.updateAll(context.applicationContext)
+                runCatching { Scheduler.handle(context.applicationContext, intent) }
+                runCatching { Widgets.updateAll(context.applicationContext) }
             } finally { pending.finish() }
-        }
+        }.start()
     }
 }
 
@@ -269,11 +281,11 @@ class AlarmReceiver : BroadcastReceiver() {
 class SystemReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
-        receiverScope.launch {
+        Thread {
             try {
-                Scheduler.rescheduleAll(context.applicationContext)
-                Widgets.updateAll(context.applicationContext)
+                runCatching { Scheduler.rescheduleAll(context.applicationContext) }
+                runCatching { Widgets.updateAll(context.applicationContext) }
             } finally { pending.finish() }
-        }
+        }.start()
     }
 }

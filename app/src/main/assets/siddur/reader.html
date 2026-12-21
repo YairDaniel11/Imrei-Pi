@@ -6,9 +6,16 @@
   <title>סידור</title>
   <link rel="stylesheet" href="fonts.css">
   <link rel="stylesheet" href="reader.css">
+  <style id="dyn"></style>
 </head>
 <body>
   <main id="content"></main>
+  <!-- old WebViews (Android 4.4 and the like): Promise, Map, Symbol … and Intl, before anything else -->
+  <script>
+    if (!window.Promise || !window.Map || !window.WeakMap || !window.Symbol || !Object.assign || !Array.from ||
+        !String.prototype.padStart || !String.prototype.includes || !window.Intl || !window.requestAnimationFrame)
+      document.write('<script src="vendor/polyfills.js"><\/script>');
+  </script>
   <script src="vendor/hebcal.js"></script>
   <script src="data/catalog.js"></script>
   <script src="js/data-loader.js"></script>

@@ -4,7 +4,7 @@ import android.content.Context
 import com.siduri.app.data.AppSettings
 import com.siduri.app.zmanim.ZmanimCalc
 import org.json.JSONArray
-import java.time.LocalDate
+import com.siduri.app.util.LocalDate
 
 /**
  * Daily Tehillim. Text: Sefaria "Tanach with Ta'amei Hamikra" (public domain), in assets/tehillim.

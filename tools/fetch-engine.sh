@@ -19,8 +19,19 @@ patch_engine() {
   fi
   grep -qF "has('yomtov_in_week')" "$f" || { echo "engine patch (kadosh) did not apply" >&2; exit 1; }
 }
+# Android 4.4's WebView (Chrome 30) runs only ES5: compile the engine with Babel and add polyfills.
+legacy_js() {
+  local L="$ROOT/tools/legacy"
+  if [ ! -d "$L/node_modules/@babel/preset-env" ]; then
+    (cd "$L" && npm ci --silent --no-audit --no-fund)
+  fi
+  node "$L/es5.js" "$OUT" "$ROOT/app/src/main/assets/siddur"
+  touch "$OUT/.legacy"
+}
 if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$COMMIT" ] && [ -f "$OUT/js/services.js" ]; then
+  if [ -f "$OUT/.legacy" ] && [ -f "$OUT/vendor/polyfills.js" ]; then exit 0; fi
   patch_engine
+  legacy_js
   exit 0
 fi
 TMP="$(mktemp -d)"
@@ -37,5 +48,6 @@ done
 cp "$TMP/src/data/catalog.js" "$OUT/data/"
 cp -r "$TMP/src/data/chunks" "$OUT/data/"
 patch_engine
+legacy_js
 echo "$COMMIT" > "$STAMP"
 echo "engine $COMMIT -> $OUT"

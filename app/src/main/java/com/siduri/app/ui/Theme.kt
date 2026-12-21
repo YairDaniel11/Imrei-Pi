@@ -1,123 +1,96 @@
 package com.siduri.app.ui
 
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.sp
-
 /**
- * An interface color preset: accent colors for light and dark, and a faint
- * tint of the same hue for surfaces.
+ * Interface accent colors (buttons, focus ring, highlights): a preset for light and
+ * one for dark themes.
  */
-data class UiPalette(
-    val id: String,
-    val label: String,
-    val primary: Long, val onContainer: Long, val container: Long, val surfaceTint: Long,
-    val primaryDark: Long, val containerDark: Long, val onContainerDark: Long, val surfaceTintDark: Long,
-)
+data class UiPalette(val id: String, val label: String, val primary: Int, val primaryDark: Int)
 
 val UI_PALETTES = listOf(
-    UiPalette("gold", "זהב", 0xFF7A4F00, 0xFF281800, 0xFFFFDDB0, 0xFFF6EDE0, 0xFFF2BD62, 0xFF5F4100, 0xFFFFDDB0, 0xFF1A1713),
-    UiPalette("blue", "כחול", 0xFF1F5FA8, 0xFF001B3D, 0xFFD4E3FF, 0xFFECEFF6, 0xFFA5C8FF, 0xFF00468B, 0xFFD4E3FF, 0xFF13161C),
-    UiPalette("teal", "טורקיז", 0xFF006A64, 0xFF00201E, 0xFF9DF2EA, 0xFFE7F1EF, 0xFF80D5CD, 0xFF00504B, 0xFF9DF2EA, 0xFF111917),
-    UiPalette("green", "ירוק", 0xFF2E6B2F, 0xFF002203, 0xFFB0F2A8, 0xFFEAF1E6, 0xFF95D68E, 0xFF14521A, 0xFFB0F2A8, 0xFF131913),
-    UiPalette("purple", "סגול", 0xFF6A4FA3, 0xFF22005D, 0xFFE9DDFF, 0xFFF1EDF6, 0xFFD0BCFF, 0xFF513688, 0xFFE9DDFF, 0xFF17151C),
-    UiPalette("burgundy", "בורדו", 0xFF9A2B3F, 0xFF3F0012, 0xFFFFD9DD, 0xFFF7ECEC, 0xFFFFB2BC, 0xFF7C1229, 0xFFFFD9DD, 0xFF1C1415),
-    UiPalette("navy", "כחול כהה", 0xFF2D3A6B, 0xFF0A1440, 0xFFDCE1FF, 0xFFEEEFF4, 0xFFB8C4FF, 0xFF243266, 0xFFDCE1FF, 0xFF141518),
-    UiPalette("gray", "אפור", 0xFF4A5560, 0xFF111D27, 0xFFD5E4F0, 0xFFEFF0F1, 0xFFB9C8D4, 0xFF3A4752, 0xFFD5E4F0, 0xFF161718),
+    UiPalette("gold", "זהב", 0xFF7A4F00.toInt(), 0xFFF2BD62.toInt()),
+    UiPalette("blue", "כחול", 0xFF1F5FA8.toInt(), 0xFFA5C8FF.toInt()),
+    UiPalette("teal", "טורקיז", 0xFF006A64.toInt(), 0xFF80D5CD.toInt()),
+    UiPalette("green", "ירוק", 0xFF2E6B2F.toInt(), 0xFF95D68E.toInt()),
+    UiPalette("purple", "סגול", 0xFF6A4FA3.toInt(), 0xFFD0BCFF.toInt()),
+    UiPalette("burgundy", "בורדו", 0xFF9A2B3F.toInt(), 0xFFFFB2BC.toInt()),
+    UiPalette("navy", "כחול כהה", 0xFF2D3A6B.toInt(), 0xFFB8C4FF.toInt()),
+    UiPalette("gray", "אפור", 0xFF4A5560.toInt(), 0xFFB9C8D4.toInt()),
 )
 
-private fun Color.shift(f: Float) = Color(
-    (red + f).coerceIn(0f, 1f), (green + f).coerceIn(0f, 1f), (blue + f).coerceIn(0f, 1f),
+fun palette(id: String): UiPalette = UI_PALETTES.firstOrNull { it.id == id } ?: UI_PALETTES.first()
+
+/**
+ * A theme (ערכת נושא): the colors of the prayer page and of the menus together.
+ * reader*: the prayer text page. bg/surface/text/sub/line: menus and dialogs.
+ */
+data class Theme(
+    val id: String,
+    val label: String,
+    val dark: Boolean,
+    val readerBg: Int,
+    val readerText: Int,
+    val readerInstr: Int,
+    val readerAccent: Int,
+    val bg: Int,
+    val surface: Int,
+    val text: Int,
+    val sub: Int,
+    val line: Int,
 )
 
-private fun lightFor(p: UiPalette): ColorScheme {
-    val tint = Color(p.surfaceTint)
-    return lightColorScheme(
-        primary = Color(p.primary),
-        onPrimary = Color.White,
-        primaryContainer = Color(p.container),
-        onPrimaryContainer = Color(p.onContainer),
-        secondary = Color(p.primary),
-        background = Color(0xFFFFFCF8),
-        surface = Color(0xFFFFFCF8),
-        surfaceVariant = tint,
-        surfaceContainerLowest = Color.White,
-        surfaceContainerLow = tint.shift(0.02f),
-        surfaceContainer = tint,
-        surfaceContainerHigh = tint.shift(-0.03f),
-        outlineVariant = tint.shift(-0.12f),
-    )
-}
+object Themes {
+    private fun c(v: Long) = v.toInt()
 
-private fun darkFor(p: UiPalette): ColorScheme {
-    val tint = Color(p.surfaceTintDark)
-    return darkColorScheme(
-        primary = Color(p.primaryDark),
-        onPrimary = Color.Black,
-        primaryContainer = Color(p.containerDark),
-        onPrimaryContainer = Color(p.onContainerDark),
-        secondary = Color(p.primaryDark),
-        background = Color.Black,
-        surface = Color.Black,
-        surfaceVariant = tint.shift(0.04f),
-        surfaceContainerLowest = Color.Black,
-        surfaceContainerLow = tint.shift(-0.02f),
-        surfaceContainer = tint,
-        surfaceContainerHigh = tint.shift(0.05f),
-        outlineVariant = tint.shift(0.15f),
-    )
-}
+    val LIGHT = Theme("light", "בהיר", false,
+        c(0xFFFFFDF8), c(0xFF1B1B1B), c(0xFF6B5B3E), c(0xFF8A5A00),
+        c(0xFFFFFCF8), c(0xFFF6EDE0), c(0xFF1B1B1B), c(0xFF5F5A52), c(0xFFDDD3C4))
+    val WHITE = Theme("white", "לבן נקי", false,
+        c(0xFFFFFFFF), c(0xFF000000), c(0xFF555555), c(0xFF1F4E8C),
+        c(0xFFFFFFFF), c(0xFFF0F0F0), c(0xFF000000), c(0xFF555555), c(0xFFD6D6D6))
+    val SEPIA = Theme("sepia", "קלף", false,
+        c(0xFFF4ECD8), c(0xFF3B2A14), c(0xFF7A5C3A), c(0xFF8B4513),
+        c(0xFFF1E7CF), c(0xFFE6D9B8), c(0xFF3B2A14), c(0xFF6B5536), c(0xFFCDBA92))
+    val GREEN = Theme("green", "ירוק רך", false,
+        c(0xFFEEF4EA), c(0xFF1E2B1E), c(0xFF4F6B4F), c(0xFF2E6B2F),
+        c(0xFFF1F6EE), c(0xFFDFEBD8), c(0xFF1E2B1E), c(0xFF4F5F4F), c(0xFFC5D6BC))
+    val DARK = Theme("dark", "כהה", true,
+        c(0xFF1C1B1A), c(0xFFE8E6E3), c(0xFFB3A48A), c(0xFFE0B050),
+        c(0xFF1C1B1A), c(0xFF2A2826), c(0xFFE8E6E3), c(0xFFB0AAA0), c(0xFF403C37))
+    val BLACK = Theme("black", "שחור", true,
+        c(0xFF000000), c(0xFFE8E6E3), c(0xFFB3A48A), c(0xFFE0B050),
+        c(0xFF000000), c(0xFF1A1917), c(0xFFE8E6E3), c(0xFFA8A296), c(0xFF34312D))
+    val NIGHT = Theme("night", "לילה כחול", true,
+        c(0xFF0F1724), c(0xFFD8E1EE), c(0xFF8FA6C4), c(0xFF7FB3FF),
+        c(0xFF0F1724), c(0xFF1A2536), c(0xFFD8E1EE), c(0xFF9AAAC0), c(0xFF2B3A52))
+    val CONTRAST = Theme("contrast", "ניגודיות גבוהה", true,
+        c(0xFF000000), c(0xFFFFFFFF), c(0xFFFFD54F), c(0xFF4FC3F7),
+        c(0xFF000000), c(0xFF101010), c(0xFFFFFFFF), c(0xFFFFE082), c(0xFF666666))
 
-/** Slightly tighter type than the Material defaults, for 2.8" screens. */
-private val Compact = Typography().let { t ->
-    t.copy(
-        titleLarge = t.titleLarge.copy(fontSize = 20.sp),
-        titleMedium = t.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
-        bodyLarge = t.bodyLarge.copy(fontSize = 16.sp),
-        bodyMedium = t.bodyMedium.copy(fontSize = 14.sp),
-        labelSmall = TextStyle(fontSize = 11.sp),
-    )
-}
+    /** Fixed themes, in the order of the settings list. */
+    val ALL = listOf(LIGHT, WHITE, SEPIA, GREEN, DARK, BLACK, NIGHT, CONTRAST)
 
-@Composable
-fun isDark(theme: String): Boolean = when (theme) {
-    "dark" -> true
-    "light" -> false
-    else -> isSystemInDarkTheme()
-}
+    const val SUN = "sun"
+    const val SYSTEM = "system"
 
-@Composable
-fun SiduriTheme(theme: String, uiColor: String = "gold", content: @Composable () -> Unit) {
-    val dark = isDark(theme)
-    val ctx = LocalContext.current
-    val scheme = if (uiColor == "system" && Build.VERSION.SDK_INT >= 31) {
-        if (dark) dynamicDarkColorScheme(ctx).copy(background = Color.Black, surface = Color.Black)
-        else dynamicLightColorScheme(ctx)
-    } else {
-        val p = UI_PALETTES.firstOrNull { it.id == uiColor } ?: UI_PALETTES.first()
-        if (dark) darkFor(p) else lightFor(p)
+    /** Every choice in the settings, with the two automatic ones first. */
+    val CHOICES: List<Pair<String, String>> =
+        listOf(SUN to "אוטומטי: בהיר ביום, כהה בלילה", SYSTEM to "לפי הגדרת המכשיר") + ALL.map { it.id to it.label }
+
+    fun label(id: String): String = CHOICES.firstOrNull { it.first == id }?.second ?: LIGHT.label
+
+    /**
+     * The theme to show now. [night]: it is between sunset and dawn (for "sun");
+     * [systemDark]: the device is in dark mode (Android 10+; for "system").
+     */
+    fun resolve(id: String, night: Boolean, systemDark: Boolean): Theme = when (id) {
+        SUN -> if (night) BLACK else LIGHT
+        SYSTEM -> if (systemDark) BLACK else LIGHT
+        else -> ALL.firstOrNull { it.id == id } ?: LIGHT
     }
-    MaterialTheme(colorScheme = scheme, typography = Compact) {
-        // without a root Surface the default content color is black, which hides icons in dark mode
-        CompositionLocalProvider(
-            LocalLayoutDirection provides LayoutDirection.Rtl,
-            androidx.compose.material3.LocalContentColor provides scheme.onSurface,
-            content = content,
-        )
-    }
+
+    /** The accent for menus: the chosen interface color, light or dark variant. */
+    fun accent(t: Theme, uiColor: String): Int = palette(uiColor).let { if (t.dark) it.primaryDark else it.primary }
+
+    /** The next fixed theme (the reader toolbar's theme button goes round them). */
+    fun next(current: Theme): Theme = ALL[(ALL.indexOf(current) + 1) % ALL.size]
 }
