@@ -28,7 +28,25 @@ legacy_js() {
   node "$L/es5.js" "$OUT" "$ROOT/app/src/main/assets/siddur"
   touch "$OUT/.legacy"
 }
+# Ezra SIL (SIL Open Font License), a font Tefilon users know. Not stored in git; if the
+# download fails the build goes on without it (the font list then shows it without a preview).
+EZRA_URL="https://software.sil.org/downloads/r/ezra/EzraSIL-2.51.zip"
+fetch_fonts() {
+  local dir="$ROOT/app/build/engine/siddur/fonts"
+  [ -f "$dir/EzraSIL.ttf" ] && return 0
+  mkdir -p "$dir"
+  local t; t="$(mktemp -d)"
+  if curl -fsSL --retry 3 -o "$t/ezra.zip" "$EZRA_URL" && unzip -q -o "$t/ezra.zip" -d "$t/x"; then
+    local f; f="$(find "$t/x" -iname 'SILEOT.ttf' | head -1)"
+    [ -n "$f" ] && cp "$f" "$dir/EzraSIL.ttf"
+    find "$t/x" -iname 'OFL.txt' -exec cp {} "$dir/EzraSIL-OFL.txt" \; -quit
+  fi
+  rm -rf "$t"
+  [ -f "$dir/EzraSIL.ttf" ] && echo "font: Ezra SIL" || echo "warning: Ezra SIL font not downloaded" >&2
+  return 0
+}
 if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$COMMIT" ] && [ -f "$OUT/js/services.js" ]; then
+  fetch_fonts
   if [ -f "$OUT/.legacy" ] && [ -f "$OUT/vendor/polyfills.js" ]; then exit 0; fi
   patch_engine
   legacy_js
@@ -49,5 +67,6 @@ cp "$TMP/src/data/catalog.js" "$OUT/data/"
 cp -r "$TMP/src/data/chunks" "$OUT/data/"
 patch_engine
 legacy_js
+fetch_fonts
 echo "$COMMIT" > "$STAMP"
 echo "engine $COMMIT -> $OUT"

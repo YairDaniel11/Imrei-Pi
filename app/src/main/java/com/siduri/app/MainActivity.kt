@@ -62,8 +62,11 @@ class MainActivity : Activity() {
 
     lateinit var repo: SettingsRepo
         private set
-    lateinit var reader: ReaderWeb
-        private set
+    /**
+     * The prayer page (one WebView for the whole app). Made right after the first screen is up,
+     * not before it, so the app opens at once; it then prepares the prayer of this hour.
+     */
+    val reader: ReaderWeb by lazy { ReaderWeb(this).also { warm(it) } }
     var settings: AppSettings = AppSettings()
         private set
     var theme: Theme = Themes.LIGHT
@@ -83,11 +86,11 @@ class MainActivity : Activity() {
         applyTheme()
         root = FrameLayout(this).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
         setContentView(root)
-        reader = ReaderWeb(this)
         Store.addListener(listener)
         stack.add(HomePage(this))
         handleIntent(intent, fresh = savedInstanceState == null)
         if (root.childCount == 0) showTop(null)
+        root.postDelayed({ if (!isFinishing) reader }, 300)
         thread(name = "reschedule") { runCatching { Scheduler.rescheduleAll(this) } }
     }
 
@@ -332,6 +335,17 @@ class MainActivity : Activity() {
             }
         }
         tryAt(0)
+    }
+
+    /** Builds the prayer of this hour in the background, so opening it is quick. */
+    private fun warm(r: ReaderWeb) {
+        runCatching {
+            val s = settings
+            val day = DayModel.compute(s)
+            if (day.restDay) return
+            val p = Prayers.byId(day.current) ?: return
+            r.navFor(openJson(s, readerColors(s, theme), p, day.dateFor(p), day.place.israel, false)) { }
+        }
     }
 
     private fun matchingRule(s: AppSettings): AutoRule? {

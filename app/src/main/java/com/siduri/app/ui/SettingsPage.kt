@@ -31,6 +31,8 @@ import com.siduri.app.zmanim.Place
 import java.io.File
 import java.util.TimeZone
 
+val VOLUME_KEYS = listOf("page" to "דפדוף", "speed" to "מהירות הגלילה", "lines" to "גלילה בשורות", "off" to "עוצמת קול רגילה")
+
 val TEXT_COLORS = listOf(
     0 to "לפי ערכת הנושא",
     0xFF000000.toInt() to "שחור", 0xFF1B1B1B.toInt() to "פחם", 0xFF3B2A14.toInt() to "חום כהה", 0xFF0D2A4A.toInt() to "כחול כהה",
@@ -230,7 +232,8 @@ class SettingsSection(act: MainActivity, private val tab: Int) : Page(act) {
 
     private fun keys(col: LinearLayout) = with(ui) {
         col.rows(
-            switchRow("דפדוף במקשי עוצמת הקול", s.volumeKeysPage) { v -> save { it.copy(volumeKeysPage = v) } },
+            choiceRow("מקשי עוצמת הקול בתפילה", VOLUME_KEYS, s.volumeKeys) { v -> save { it.copy(volumeKeys = v) } },
+            switchRow("דפדוף בהקשה למעלה ולמטה", s.tapPaging, sub = "במסך מגע. כשכבוי, הקשה בכל מקום פותחת את הסרגל") { v -> save { it.copy(tapPaging = v) } },
             stepperRow("שורות בכל לחיצה", "${s.keyScrollLines}", sub = "חץ למעלה/למטה",
                 onMinus = { save { it.copy(keyScrollLines = (it.keyScrollLines - 1).coerceAtLeast(1)) } },
                 onPlus = { save { it.copy(keyScrollLines = (it.keyScrollLines + 1).coerceAtMost(30)) } }),
@@ -245,8 +248,13 @@ class SettingsSection(act: MainActivity, private val tab: Int) : Page(act) {
             "#: כותרת הבאה · לחיצה ארוכה: כותרת קודמת",
             if (s.digitSpeedKeys) "1–9: גלילה במהירות המספר · 0: עצירה" else "2/8: כותרת קודמת/הבאה · 4/6: דף הבא/קודם",
         )
-        if (s.volumeKeysPage) lines += "עוצמת קול: דף הבא / קודם"
-        lines += "במסך מגע: הקשה למעלה/למטה מדפדפת, באמצע פותחת את הסרגל"
+        when (s.volumeKeys) {
+            "page" -> lines += "עוצמת קול: דף הבא / קודם"
+            "speed" -> lines += "עוצמת קול: גלילה אוטומטית מהירה / איטית יותר"
+            "lines" -> lines += "עוצמת קול: ${s.keyScrollLines} שורות למטה / למעלה"
+        }
+        lines += if (s.tapPaging) "במסך מגע: הקשה למעלה/למטה מדפדפת, באמצע פותחת את הסרגל" else "במסך מגע: הקשה פותחת את הסרגל"
+        lines += "צביטה בשתי אצבעות: הגדלה והקטנה של הגופן"
         col.add(note(lines.joinToString("\n")))
         col.add(header("בתפריטים"))
         col.add(note("חצים לתנועה, אישור לבחירה, חזרה ליציאה.\nבמסך הראשי ובהגדרות: 1–9 פותחים את הפריט במספר הזה."))
@@ -317,7 +325,7 @@ class SettingsSection(act: MainActivity, private val tab: Int) : Page(act) {
 
     private fun about(col: LinearLayout) = with(ui) {
         col.add(text("אמרי פי · גרסה ${BuildConfig.VERSION_NAME}", titleSp, t.text, bold = true).apply { setPadding(dp(padH), dp(8), dp(padH), dp(4)) })
-        col.add(note("טקסטי התפילה והמנוע: פרויקט אוצריא\n(סידורון, smart-siddur, hebcal, KosherJava, תהילים מספריא, גופנים מ־Google Fonts ו־Culmus)"))
+        col.add(note("טקסטי התפילה והמנוע: פרויקט אוצריא\n(סידורון, smart-siddur, hebcal, KosherJava, תהילים מספריא, גופנים מ־Google Fonts, Culmus ו־SIL)"))
         col.add(header("חיבור לעוזר אישי"))
         col.add(note(
             "כשהאפליקציה \"עוזר אישי\" מותקנת, אפשר לבקש ממנה בקול או בהקלדה:\n" +

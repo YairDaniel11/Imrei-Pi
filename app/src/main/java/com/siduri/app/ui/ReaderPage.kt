@@ -56,7 +56,14 @@ class ReaderPage(act: MainActivity, val prayer: Prayer, initial: Overrides, val 
 
     override fun build(): View {
         val f = object : FrameLayout(act) {
-            override fun onInterceptTouchEvent(ev: MotionEvent): Boolean { poke(); return false }
+            // two fingers: pinch to change the font size; one finger goes on to the page
+            override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+                poke()
+                if (menuOpen) return false
+                pinch.onTouchEvent(ev)
+                return ev.pointerCount > 1
+            }
+            override fun onTouchEvent(ev: MotionEvent): Boolean { pinch.onTouchEvent(ev); return true }
         }
         f.setBackgroundColor(colors.bg)
         reader.detach()
@@ -164,6 +171,36 @@ class ReaderPage(act: MainActivity, val prayer: Prayer, initial: Overrides, val 
             reader.jump(nav[i].anchor)
             closeMenu()
         }
+    }
+
+    // ---------- pinch ----------
+
+    private var pinchBase = 0
+    private var pinchSize = 0
+    private var pinchScale = 1f
+    private val pinch by lazy {
+        android.view.ScaleGestureDetector(act, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScaleBegin(d: android.view.ScaleGestureDetector): Boolean {
+                pinchBase = eff.fontSize; pinchSize = pinchBase; pinchScale = 1f
+                return true
+            }
+            override fun onScale(d: android.view.ScaleGestureDetector): Boolean {
+                pinchScale *= d.scaleFactor
+                val v = Math.round(pinchBase * pinchScale).coerceIn(12, 60)
+                if (v != pinchSize) {
+                    pinchSize = v
+                    reader.setDisplay(org.json.JSONObject().put("fontSize", v))
+                }
+                return true
+            }
+            override fun onScaleEnd(d: android.view.ScaleGestureDetector) {
+                if (pinchSize != pinchBase) {
+                    overrides = overrides.copy(fontSize = null)
+                    val v = pinchSize
+                    save { it.copy(fontSize = v) }
+                }
+            }
+        })
     }
 
     // ---------- actions ----------
@@ -323,6 +360,31 @@ class ReaderPage(act: MainActivity, val prayer: Prayer, initial: Overrides, val 
         return false
     }
 
+    /**
+     * Volume keys, as chosen in the settings: turn pages, change the autoscroll speed
+     * (up starts it; down at the slowest stops it), scroll lines, or keep the volume.
+     */
+    private fun volumeKey(up: Boolean, down: Boolean, st: AppSettings): Boolean {
+        when (st.volumeKeys) {
+            "page" -> if (down) reader.page(if (up) -1 else 1)
+            "lines" -> if (down) reader.scrollLines(if (up) -st.keyScrollLines else st.keyScrollLines)
+            "speed" -> if (down) {
+                if (!auto) {
+                    if (up) { reader.autoscroll(true); ui.toast("גלילה אוטומטית · מהירות ${st.scrollSpeed}") }
+                } else if (!up && st.scrollSpeed <= 1) {
+                    reader.autoscroll(false); ui.toast("הגלילה נעצרה")
+                } else {
+                    val v = (st.scrollSpeed + if (up) 1 else -1).coerceIn(1, 10)
+                    reader.setSpeed(v)
+                    save { it.copy(scrollSpeed = v) }
+                    ui.toast("מהירות $v")
+                }
+            }
+            else -> return false
+        }
+        return true
+    }
+
     /** The key map. The "מקשים" settings page shows it to the user. */
     override fun onKey(e: KeyEvent): Boolean {
         poke()
@@ -336,15 +398,13 @@ class ReaderPage(act: MainActivity, val prayer: Prayer, initial: Overrides, val 
                 return true
             }
             return when (code) {
-                KeyEvent.KEYCODE_VOLUME_DOWN -> if (st.volumeKeysPage) { if (down) reader.page(1); true } else false
-                KeyEvent.KEYCODE_VOLUME_UP -> if (st.volumeKeysPage) { if (down) reader.page(-1); true } else false
+                KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_UP -> volumeKey(code == KeyEvent.KEYCODE_VOLUME_UP, down, st)
                 else -> false
             }
         }
         val digit = code - KeyEvent.KEYCODE_0
         return when {
-            code == KeyEvent.KEYCODE_VOLUME_DOWN -> if (st.volumeKeysPage) { if (down) reader.page(1); true } else false
-            code == KeyEvent.KEYCODE_VOLUME_UP -> if (st.volumeKeysPage) { if (down) reader.page(-1); true } else false
+            code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_UP -> volumeKey(code == KeyEvent.KEYCODE_VOLUME_UP, down, st)
             code == KeyEvent.KEYCODE_DPAD_DOWN -> { if (down) reader.scrollLines(st.keyScrollLines); true }
             code == KeyEvent.KEYCODE_DPAD_UP -> { if (down) reader.scrollLines(-st.keyScrollLines); true }
             code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_PAGE_DOWN -> { if (down) reader.page(1); true }

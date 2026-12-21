@@ -380,7 +380,7 @@
     var t = e.target;
     if (t.closest && t.closest('summary, a, button, details > summary *')) return;
     var y = e.clientY, h = global.innerHeight;
-    if (state.auto) { holdUntil = 0; call('onTapCenter'); return; }
+    if (state.auto || state.display.tapPage === false) { holdUntil = 0; call('onTapCenter'); return; }
     if (y < h * 0.22) page(-1);
     else if (y > h * 0.78) page(1);
     else call('onTapCenter');
@@ -420,8 +420,13 @@
     setDisplay: function (d, silent) {
       if (typeof d === 'string') d = JSON.parse(d);
       var before = JSON.stringify([state.display.divineName, state.display.nikud, state.display.teamim]);
+      var size = [state.display.fontSize, state.display.lineHeight, state.display.margin, state.display.fontFamily];
+      var sc = scroller(), ratio = sc.scrollHeight > 0 ? sc.scrollTop / sc.scrollHeight : 0;
       Object.keys(d || {}).forEach(function (k) { state.display[k] = d[k]; });
       applyCss();
+      // a bigger or smaller font keeps the reader at the same place in the prayer
+      var size2 = [state.display.fontSize, state.display.lineHeight, state.display.margin, state.display.fontFamily];
+      if (!silent && state.raw && JSON.stringify(size) !== JSON.stringify(size2)) sc.scrollTop = ratio * sc.scrollHeight;
       var after = JSON.stringify([state.display.divineName, state.display.nikud, state.display.teamim]);
       if (!silent && state.raw && before !== after) paint(true);
     },

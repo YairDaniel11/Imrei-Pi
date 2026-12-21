@@ -10,6 +10,7 @@
 @font-face { font-family: "Keter YG"; src: url(fonts/KeterYG-Bold.ttf); font-weight: 700; }
 @font-face { font-family: "Shofar"; src: url(fonts/ShofarRegular.ttf); font-weight: 400; }
 @font-face { font-family: "Shofar"; src: url(fonts/ShofarDemi-Bold.ttf); font-weight: 700; }
+@font-face { font-family: "Ezra SIL"; src: url(fonts/EzraSIL.ttf); font-weight: 400; }
 @font-face { font-family: "Hadasim CLM"; src: url(fonts/HadasimCLM-Regular.otf); font-weight: 400; }
 @font-face { font-family: "Hadasim CLM"; src: url(fonts/HadasimCLM-Bold.otf); font-weight: 700; }
 @font-face { font-family: "Noto Serif Hebrew"; src: url(fonts/NotoSerifHebrew.ttf); font-weight: 100 900; }

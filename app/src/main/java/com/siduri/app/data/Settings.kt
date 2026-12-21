@@ -41,7 +41,9 @@ data class AppSettings(
     val tehillimReminder: Boolean = false,
     val tehillimReminderMin: Int = 20 * 60,
     // מקשים
-    val volumeKeysPage: Boolean = true,
+    val volumeKeysPage: Boolean = true,    // legacy; replaced by volumeKeys
+    val volumeKeys: String = "page",       // what the volume keys do in a prayer: page | speed | lines | off
+    val tapPaging: Boolean = true,         // touch: a tap at the top / bottom of the page turns it
     val keyScrollLines: Int = 3,           // lines per D-pad up/down press
     val digitSpeedKeys: Boolean = true,    // 1-9 = autoscroll speed, 0 = stop
     // תוכן
@@ -222,6 +224,8 @@ object Store {
             margin = int("margin", d.margin),
             keepScreenOn = bool("keepScreenOn", d.keepScreenOn),
             volumeKeysPage = bool("volumeKeysPage", d.volumeKeysPage),
+            volumeKeys = if (has("volumeKeys")) str("volumeKeys", d.volumeKeys) else if (bool("volumeKeysPage", true)) "page" else "off",
+            tapPaging = bool("tapPaging", d.tapPaging),
             fontFile = str("fontFile", d.fontFile),
             fullScreen = bool("fullScreen", d.fullScreen),
             dynamicColor = bool("dynamicColor", d.dynamicColor),
@@ -281,7 +285,9 @@ object Store {
         .putString("divineName", s.divineName)
         .putInt("margin", s.margin)
         .putBoolean("keepScreenOn", s.keepScreenOn)
-        .putBoolean("volumeKeysPage", s.volumeKeysPage)
+        .putBoolean("volumeKeysPage", s.volumeKeys != "off")
+        .putString("volumeKeys", s.volumeKeys)
+        .putBoolean("tapPaging", s.tapPaging)
         .putString("fontFile", s.fontFile)
         .putBoolean("fullScreen", s.fullScreen)
         .putBoolean("dynamicColor", s.dynamicColor)

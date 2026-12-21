@@ -44,6 +44,7 @@ fun displayJson(s: AppSettings, c: ReaderColors): JSONObject = JSONObject()
     .put("fontUrl", if (s.fontFile.isNotBlank()) devFontUrl(s.fontFile) else "")
     .put("margin", s.margin)
     .put("speed", s.scrollSpeed)
+    .put("tapPage", s.tapPaging)
     .put(
         "colors", JSONObject()
             .put("bg", c.bg.css()).put("text", c.text.css()).put("instr", c.instr.css())
