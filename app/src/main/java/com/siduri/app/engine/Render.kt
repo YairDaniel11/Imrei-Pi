@@ -22,6 +22,9 @@ class Rendered(val items: List<Item>, val nav: List<Int>) {
     val sections: List<String> get() = nav.map { items[it].lines.firstOrNull() ?: "" }
 }
 
+/** What JavaScript's \s matches (Android 4.4's regex has no (?U), and Java's \s is ASCII only). */
+internal const val WS = "[\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+
 internal object Text {
     /** A text's lines, trimmed, without the empty ones (renderTextBlock in the plugin). */
     fun lines(text: String): List<String> {
@@ -32,7 +35,7 @@ internal object Text {
     private val TAG = Regex("<[^>]*>")
     private val MARKS = Regex("\\p{Mn}")
     private val PUNCT = Regex("[׳״'\"״,:.־׀׃׳״()\\[\\]]")
-    private val SPACES = Regex("(?U)\\s+")
+    private val SPACES = Regex(WS + "+")
 
     /** HTML tags, nikud, te'amim and Hebrew punctuation taken out: a key to compare texts by. */
     fun plain(s: String): String =
