@@ -396,17 +396,17 @@ class Ui(val ctx: Context, val t: Theme, val accent: Int) {
     }
 
     companion object {
+        // plain bit arithmetic (not android.graphics.Color), so the unit tests can run it
+        private fun ch(c: Int, shift: Int) = (c ushr shift) and 0xFF
+
         fun blend(a: Int, b: Int, f: Float): Int {
-            fun ch(x: Int, y: Int) = (x + (y - x) * f).toInt().coerceIn(0, 255)
-            return Color.argb(
-                ch(Color.alpha(a), Color.alpha(b)), ch(Color.red(a), Color.red(b)),
-                ch(Color.green(a), Color.green(b)), ch(Color.blue(a), Color.blue(b)),
-            )
+            fun mix(shift: Int) = (ch(a, shift) + (ch(b, shift) - ch(a, shift)) * f).toInt().coerceIn(0, 255) shl shift
+            return mix(24) or mix(16) or mix(8) or mix(0)
         }
 
         fun luminance(c: Int): Double {
             fun lin(v: Int): Double { val s = v / 255.0; return if (s <= 0.03928) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4) }
-            return 0.2126 * lin(Color.red(c)) + 0.7152 * lin(Color.green(c)) + 0.0722 * lin(Color.blue(c))
+            return 0.2126 * lin(ch(c, 16)) + 0.7152 * lin(ch(c, 8)) + 0.0722 * lin(ch(c, 0))
         }
 
         fun contrast(a: Int, b: Int): Double {

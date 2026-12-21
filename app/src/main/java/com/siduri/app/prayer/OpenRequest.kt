@@ -88,6 +88,9 @@ data class OpenRequest(val prayer: String?, val section: String?) {
             "שיר של יום" to listOf("השיר של יום", "שיר של היום", "שיר היום"),
             "יג עיקרים" to listOf("שלושה עשר עיקרים", "אני מאמין"),
             "סליחות" to listOf("סדר סליחות"),
+            "הדלקת נרות חנוכה" to listOf("הדלקת נרות", "נרות חנוכה", "הדלקת נר חנוכה"),
+            "מגילת אסתר" to listOf("מגילה", "המגילה", "קריאת המגילה"),
+            "תפילת הדרך" to listOf("תפלת הדרך"),
             "ספירת העומר" to listOf("ספירה", "עומר"),
         ).associate { (k, v) -> key(k) to v.map { key(it) } }
 
@@ -123,8 +126,6 @@ data class OpenRequest(val prayer: String?, val section: String?) {
             val ws = wants(said)
             val ks = titles.map { key(it) }
             ws.forEach { w -> ks.indexOf(w).let { if (it >= 0) return all[it] } }
-            // "תפילה לחולה", "הדלקת נרות" → the prayer whose title starts with it
-            ws.forEach { w -> if (w.length >= 5) ks.indexOfFirst { it.startsWith(w) }.let { if (it >= 0) return all[it] } }
             return null
         }
 
