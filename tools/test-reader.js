@@ -12,9 +12,22 @@ function load() {
   return new Promise((resolve, reject) => {
     const vc = new VirtualConsole();
     vc.on('jsdomError', e => console.error('jsdom:', e.message));
+    vc.on('error', (...a) => console.error('console.error:', ...a));
     const dom = new JSDOM(fs.readFileSync(path.join(dir, 'reader.html'), 'utf8'), {
       url: 'file://' + dir + '/reader.html', runScripts: 'dangerously', resources: 'usable',
       pretendToBeVisual: true, virtualConsole: vc,
+      // CHROME30=1: act like Android 4.4's WebView (Chrome 30), which lacks these and refuses
+      // to redefine a function's name (both stopped the engine there, unseen in a modern engine)
+      beforeParse: process.env.CHROME30 ? (w => w.eval(`
+        var dp0 = Object.defineProperty;
+        Object.defineProperty = function (o, k, d) {
+          if (k === 'name' && typeof o === 'function') throw new TypeError('Cannot redefine property: name');
+          return dp0(o, k, d);
+        };
+        delete window.Promise; delete window.Map; delete window.WeakMap; delete window.Symbol;
+        delete Object.assign; delete Array.from; delete String.prototype.padStart;
+        delete String.prototype.includes; delete String.prototype.normalize;
+      `)) : undefined,
     });
     dom.window.addEventListener('load', () => resolve(dom.window));
     setTimeout(() => reject(new Error('load timeout')), 30000);

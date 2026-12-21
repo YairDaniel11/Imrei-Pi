@@ -31,6 +31,8 @@ jobs:
         run: |
           npm install --prefix /tmp/rt jsdom@25 --silent
           NODE_PATH=/tmp/rt/node_modules node tools/test-reader.js
+          # again as Android 4.4's WebView (Chrome 30): missing features, polyfills
+          CHROME30=1 NODE_PATH=/tmp/rt/node_modules node tools/test-reader.js
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --console=plain
       # lint runs on release builds and fails on calls to APIs newer than Android 4.4
