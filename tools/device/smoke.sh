@@ -4,24 +4,33 @@
 set -u
 APK="${1:-app/build/outputs/apk/release/app-release.apk}"
 OUT=device-out; mkdir -p "$OUT"
-A="adb"
+A="timeout 120 adb"
 $A wait-for-device
 $A shell getprop ro.build.version.release
 $A logcat -c
 $A install -r "$APK" || exit 1
 shot() { $A shell screencap -p /sdcard/s.png && $A pull /sdcard/s.png "$OUT/$1.png" >/dev/null 2>&1; }
 alive() { $A shell ps | grep -c com.siduri.app; }
+pid() { $A shell ps | grep com.siduri.app | head -1 | awk '{print $2}'; }
+# the main thread's stack (and the others): shows where the app is stuck
+stacks() { local p; p=$(pid); [ -n "$p" ] || { echo "no process"; return; }
+  $A shell rm -f /data/anr/traces.txt; $A shell kill -3 "$p"; sleep 3
+  $A shell cat /data/anr/traces.txt | tr -d '\r' | awk '/^"main"/,/^$/' | head -60
+  $A shell cat /data/anr/traces.txt | tr -d '\r' | grep -A25 '^"' | grep -v '^"main"' | head -120; }
 mem() { $A shell dumpsys meminfo com.siduri.app | grep -E "TOTAL|Dalvik Heap|Native Heap" | head -4; }
 echo "== launch"; T0=$(date +%s)
-$A shell am start -W -n com.siduri.app/.MainActivity
-sleep 15; echo "alive: $(alive)"; mem; shot 1-home
+$A shell am start -n com.siduri.app/.MainActivity
+sleep 20; echo "alive: $(alive)"; mem; shot 1-home
+echo "== stacks after launch"; stacks
+$A logcat -d -v time | grep -E "ActivityManager|siduri|AndroidRuntime|chromium|dalvikvm" | tail -60
 echo "== keys"; for k in 20 20 20 19 19; do $A shell input keyevent $k; sleep 1; done; shot 2-keys
 echo "== open maariv from the assistant"
-$A shell am start -W -a il.ozerishi.action.OPEN_ITEM --es id "prayer=maariv" --es text "תפילת ערבית" -n com.siduri.app/.MainActivity
+$A shell am start -a il.ozerishi.action.OPEN_ITEM --es id "prayer=maariv" --es text "תפילת ערבית" -n com.siduri.app/.MainActivity
 for i in 1 2 3 4 5 6; do sleep 10; echo "t=$((i*10))s alive: $(alive)"; done; mem; shot 3-maariv
+echo "== stacks after maariv"; stacks
 $A shell input keyevent 20; $A shell input keyevent 20; sleep 2; shot 4-scroll
 echo "== aleinu"
-$A shell am start -W -a il.ozerishi.action.OPEN_ITEM --es id "section=עלינו לשבח" -n com.siduri.app/.MainActivity
+$A shell am start -a il.ozerishi.action.OPEN_ITEM --es id "section=עלינו לשבח" -n com.siduri.app/.MainActivity
 sleep 45; echo "alive: $(alive)"; mem; shot 5-aleinu
 echo "== back"; for k in 4 4; do $A shell input keyevent $k; sleep 3; done; shot 6-back
 echo "== settings and zmanim via menu"; $A shell am start -n com.siduri.app/.MainActivity; sleep 5
