@@ -246,6 +246,7 @@ class MainActivity : Activity() {
                 val i = OpenRequest.matchLabel(req.section!!, o.rendered.sections)
                 if (i >= 0) { found = svc to o.rendered.sections[i]; break }
             }
+            android.util.Log.i("siduri", "[siduri] request prayer=${req.prayer} section=${req.section} found=$found")
             runOnUiThread {
                 when {
                     found != null -> open(found!!.first, found!!.second)

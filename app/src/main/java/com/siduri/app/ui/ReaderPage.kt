@@ -180,12 +180,17 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
      * (with keys, not touch) only brings the item into view, so it is done again after the layout.
      */
     private fun jump(position: Int, y: Int) {
+        android.util.Log.i("siduri", "[siduri] jump to $position/${list.count} y=$y touch=${list.isInTouchMode}")
         list.setSelectionFromTop(position, y)
         list.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
             override fun onGlobalLayout() {
                 list.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                android.util.Log.i("siduri", "[siduri] after layout: first=${list.firstVisiblePosition} top=${list.getChildAt(0)?.top} h=${list.height}")
                 if (list.firstVisiblePosition != position || (list.getChildAt(0)?.top ?: y) != y) list.setSelectionFromTop(position, y)
-                list.post { onScrolled() }
+                list.post {
+                    onScrolled()
+                    android.util.Log.i("siduri", "[siduri] now: first=${list.firstVisiblePosition} top=${list.getChildAt(0)?.top} section=${sectionView.text}")
+                }
             }
         })
         list.requestLayout()

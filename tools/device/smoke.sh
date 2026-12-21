@@ -21,7 +21,7 @@ mem() { $A shell dumpsys meminfo com.siduri.app | grep -E "TOTAL|Dalvik Heap|Nat
 # what is on screen: the focused control and the first texts (uiautomator exists on 4.4)
 screen() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1
   $A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -o 'text="[^"]*"[^/]*focused="true"\|focused="true"' | head -3 | sed 's/^/  focus: /'
-  $A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -o 'text="[^"]\+"' | head -8 | tr '\n' ' '; echo; }
+  $A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -o 'text="[^"]\+"' | head -12 | tr '\n' ' '; echo; }
 key() { $A shell input keyevent "$1"; sleep "${2:-1}"; }
 step() { echo "== $1"; }
 step launch; T0=$(date +%s)
