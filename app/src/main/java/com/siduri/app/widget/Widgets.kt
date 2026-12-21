@@ -58,6 +58,14 @@ object Widgets {
     }
 }
 
+private val WIDGET_SIZES = SizeMode.Responsive(
+    setOf(
+        androidx.compose.ui.unit.DpSize(110.dp, 80.dp), androidx.compose.ui.unit.DpSize(180.dp, 110.dp),
+        androidx.compose.ui.unit.DpSize(180.dp, 180.dp), androidx.compose.ui.unit.DpSize(250.dp, 250.dp),
+        androidx.compose.ui.unit.DpSize(320.dp, 180.dp), androidx.compose.ui.unit.DpSize(320.dp, 320.dp),
+    ),
+)
+
 // Day/night colors (the widget follows the system theme)
 private val Bg = ColorProvider(day = Color(0xF2FFF8EC), night = Color(0xF2141210))
 private val Fg = ColorProvider(day = Color(0xFF1B1B1B), night = Color(0xFFEDE6DA))
@@ -94,8 +102,8 @@ private fun PrayerCard(context: Context, label: String, title: String, sub: Stri
 
 /** Tap to open the prayer of this hour. */
 class CurrentPrayerWidget : GlanceAppWidget() {
-    // lay out for the size the widget actually has, not the smallest one
-    override val sizeMode: SizeMode = SizeMode.Exact
+    // a few fixed layouts by size (Exact mode failed on some launchers)
+    override val sizeMode: SizeMode = WIDGET_SIZES
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val s = SettingsRepo(context).get()
@@ -112,7 +120,7 @@ class CurrentPrayerWidget : GlanceAppWidget() {
 /** A prayer the user picked when adding the widget. */
 class CustomPrayerWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
-    override val sizeMode: SizeMode = SizeMode.Exact
+    override val sizeMode: SizeMode = WIDGET_SIZES
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val s = SettingsRepo(context).get()
@@ -135,8 +143,8 @@ class CustomPrayerWidget : GlanceAppWidget() {
 
 /** Today's zmanim; the next one is highlighted. */
 class ZmanimWidget : GlanceAppWidget() {
-    // lay out for the size the widget actually has, not the smallest one
-    override val sizeMode: SizeMode = SizeMode.Exact
+    // a few fixed layouts by size (Exact mode failed on some launchers)
+    override val sizeMode: SizeMode = WIDGET_SIZES
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val s = SettingsRepo(context).get()
@@ -199,3 +207,4 @@ private fun ZmanRow(r: Triple<ZmanKey, String, Boolean>, isNext: Boolean, fs: Fl
         Text(k.label, style = style.copy(textAlign = TextAlign.Right), modifier = GlanceModifier.defaultWeight(), maxLines = 1)
     }
 }
+

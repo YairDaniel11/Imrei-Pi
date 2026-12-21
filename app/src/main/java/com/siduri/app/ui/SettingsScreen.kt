@@ -32,6 +32,9 @@ import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TouchApp
 import com.siduri.app.prayer.Tehillim
 import androidx.compose.material.icons.filled.AutoStories
@@ -115,6 +118,33 @@ fun fontLabel(s: AppSettings): String = when {
 
 private val SETTINGS_TABS = listOf("תצוגה", "תוכן", "ערנות", "תפריט", "מקשים", "זמנים", "תהילים", "אודות")
 
+/** Search index: every setting's label, plus a few other words people may type, and the tab it is on. */
+private val SETTINGS_INDEX: List<Triple<String, Int, String>> = listOf(
+    Triple("ערכת נושא", 0, "כהה בהיר לילה"), Triple("צבעי הממשק", 0, "צבע טפט ערכה"), Triple("גודל גופן", 0, "גדול קטן"),
+    Triple("גופן", 0, "פונט"), Triple("צבע הטקסט", 0, ""), Triple("צבע הנחיות והערות", 0, "הוראות"),
+    Triple("ריווח שורות", 0, ""), Triple("שוליים", 0, ""), Triple("יישור", 0, "ימין שני הצדדים"), Triple("ניקוד", 0, ""),
+    Triple("טעמי המקרא", 0, "טעמים"), Triple("הצגת שם ה׳", 0, "שם השם"), Triple("מסך מלא בתפילה", 0, ""),
+    Triple("השארת המסך דלוק בתפילה", 0, "כיבוי מסך"), Triple("שעון בפינה במסך מלא", 0, "שעה"),
+    Triple("נוסח", 1, "אשכנז ספרד עדות המזרח ספרדי"), Triple("תפילה עם מניין / ביחידות", 1, "מנין יחיד"),
+    Triple("נוסח המתפלל", 1, "איש אישה"), Triple("פורים", 1, "שושן פורים מוקפות ירושלים"),
+    Triple("גלילה אוטומטית בפתיחת תפילה", 1, ""), Triple("מהירות גלילה", 1, ""),
+    Triple("רטט כשאין תזוזה", 2, "ערנות שמירת ערנות"), Triple("באילו תפילות", 2, "ערנות"), Triple("אחרי כמה דקות", 2, "ערנות"),
+    Triple("משך הרטט (שניות)", 2, "ערנות"),
+    Triple("סדר התפילות בתפריט", 3, "תפריט ראשי הסתרה"), Triple("תפילות אישיות", 3, "הוספת תפילה"),
+    Triple("מקשי עוצמת הקול", 4, "ווליום דפדוף מהירות"), Triple("דפדוף בנגיעה במסך", 4, "מגע"),
+    Triple("שורות בכל לחיצה", 4, "חצים"), Triple("מקשי המספרים לגלילה", 4, "ספרות"),
+    Triple("עיר", 5, "מיקום"), Triple("מיקום נוכחי (GPS)", 5, "מיקום"), Triple("זמני היום ותזכורות", 5, "צליל התראה תזכורת"),
+    Triple("פתיחה אוטומטית לפי זמנים", 5, "כללים"),
+    Triple("חלוקת תהילים", 6, "תהלים יומי חודשי שבועי ספרים פרקים"), Triple("תזכורת לתהילים היומי", 6, "תהלים"),
+    Triple("אודות", 7, "קרדיט גרסה"),
+)
+
+private fun searchSettings(q: String): List<Pair<String, Int>> {
+    val words = q.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    if (words.isEmpty()) return emptyList()
+    return SETTINGS_INDEX.filter { (label, _, extra) -> words.all { w -> label.contains(w) || extra.contains(w) } }.map { it.first to it.second }
+}
+
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -136,6 +166,10 @@ fun SettingsScreen(
     var fontDialog by remember { mutableStateOf(false) }
     var showPreview by rememberSaveable { mutableStateOf(true) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val results = remember(query) { searchSettings(query) }
+    val showTabs = !(searching && query.isNotBlank())
     var alertPick by remember { mutableStateOf(false) }
 
     val locPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -147,12 +181,26 @@ fun SettingsScreen(
         title = "הגדרות",
         onBack = onBack,
         actions = {
+            IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "חיפוש בהגדרות")
+            }
             IconButton(onClick = { showPreview = !showPreview }) {
                 Icon(if (showPreview) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = "תצוגה מקדימה")
             }
         },
         top = {
-            ScrollableTabRow(
+            if (searching) {
+                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                androidx.compose.material3.OutlinedTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    placeholder = { Text("חיפוש בהגדרות") },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+                        .focusRequester(focus),
+                )
+            }
+            if (showTabs) ScrollableTabRow(
                 selectedTabIndex = tab,
                 edgePadding = 4.dp,
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -163,10 +211,19 @@ fun SettingsScreen(
                 }
             }
             // the preview matters only where display and content are set
-            if (showPreview && tab <= 1) PreviewBox(s)
+            if (showTabs && showPreview && tab <= 1) PreviewBox(s)
         },
     ) {
-        if (tab == 0) group(null, key = "תצוגה") {
+        if (!showTabs) {
+            if (results.isEmpty()) item {
+                Text("לא נמצאו הגדרות", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            }
+            items(results) { (label, t) ->
+                LinkRow(label, "בטאב ${SETTINGS_TABS[t]}") { tab = t; searching = false; query = "" }
+            }
+        }
+
+        if (showTabs && tab == 0) group(null, key = "תצוגה") {
             ChoiceRow("ערכת נושא", listOf("system" to "מערכת", "light" to "בהיר", "dark" to "כהה"), s.theme, Icons.Filled.Brightness6) { v ->
                 save { it.copy(theme = v) }
             }
@@ -212,7 +269,7 @@ fun SettingsScreen(
             UiColorRow(s.uiColor) { v -> save { it.copy(uiColor = v) } }
         }
 
-        if (tab == 1) group(null, key = "תוכן") {
+        if (showTabs && tab == 1) group(null, key = "תוכן") {
             ChoiceRow("נוסח", listOf("ashkenaz" to "אשכנז", "sfard" to "ספרד", "edot_mizrach" to "עדות המזרח"), s.nusach) { v ->
                 save { it.copy(nusach = v) }
             }
@@ -232,7 +289,7 @@ fun SettingsScreen(
                 onPlus = { save { it.copy(scrollSpeed = (it.scrollSpeed + 1).coerceAtMost(10)) } })
         }
 
-        if (tab == 2) group(null, key = "שמירת ערנות") {
+        if (showTabs && tab == 2) group(null, key = "שמירת ערנות") {
             SwitchRow("רטט כשאין תזוזה", s.alert, sub = "אם לא גללת זמן מה (או שהגלילה האוטומטית הגיעה לסוף ולא יצאת), הטלפון ירטוט עד שתזיז. אפשר גם להפעיל מהסרגל.",
                 icon = Icons.Filled.Vibration) { v -> save { it.copy(alert = v) } }
             Divider()
@@ -252,14 +309,14 @@ fun SettingsScreen(
                 onPlus = { save { it.copy(alertSeconds = (it.alertSeconds + 1).coerceAtMost(60)) } })
         }
 
-        if (tab == 3) group(null, key = "תפריט ראשי") {
+        if (showTabs && tab == 3) group(null, key = "תפריט ראשי") {
             LinkRow("סדר התפילות בתפריט", if (s.homeOrder.isEmpty() && s.homeHidden.isEmpty()) "אוטומטי" else "מותאם אישית",
                 Icons.AutoMirrored.Filled.Sort, onHomeOrder)
             Divider()
             LinkRow("תפילות אישיות", "${s.customPrayers.size} תפילות", Icons.Filled.EditNote, onCustom)
         }
 
-        if (tab == 4) group(null, key = "מקשים") {
+        if (showTabs && tab == 4) group(null, key = "מקשים") {
             ChoiceRow("מקשי עוצמת הקול", listOf("page" to "דפדוף", "speed" to "מהירות גלילה", "off" to "עוצמת קול"), s.volumeKeys,
                 icon = Icons.AutoMirrored.Filled.VolumeUp) { v -> save { it.copy(volumeKeys = v) } }
             Divider()
@@ -277,7 +334,7 @@ fun SettingsScreen(
             KeyHelp(s)
         }
 
-        if (tab == 5) group(null, key = "מיקום וזמנים") {
+        if (showTabs && tab == 5) group(null, key = "מיקום וזמנים") {
             LinkRow("עיר", Place.from(s).name, Icons.Filled.LocationOn) { cityDialog = true }
             Divider()
             LinkRow("מיקום נוכחי (GPS)", "לחישוב זמנים מדויק לפי המכשיר", Icons.Filled.MyLocation) {
@@ -291,11 +348,11 @@ fun SettingsScreen(
             LinkRow("פתיחה אוטומטית לפי זמנים", "${s.rules.count { it.enabled }} כללים פעילים", Icons.Filled.Timer, onRules)
         }
 
-        if (tab == 6) group(null, key = "תהילים") {
+        if (showTabs && tab == 6) group(null, key = "תהילים") {
             TehillimSettings(s) { block -> save(block); scope.launch { Scheduler.rescheduleAll(context) } }
         }
 
-        if (tab == 7) group(null, key = "אודות") {
+        if (showTabs && tab == 7) group(null, key = "אודות") {
             Column(Modifier.padding(12.dp)) {
                 Text("אמרי פי · גרסה ${com.siduri.app.BuildConfig.VERSION_NAME}", fontWeight = FontWeight.Bold)
                 Text(
