@@ -12,8 +12,15 @@
   <main id="content"></main>
   <!-- old WebViews (Android 4.4 and the like): Promise, Map, Symbol … and Intl, before anything else -->
   <script>
+    // Chrome 30 has no String.prototype.normalize and core-js has none; hebcal calls it only on
+    // text that is already composed, so the string as it is will do. A plain assignment, not
+    // defineProperty, which core-js wraps and which then fails on this WebView.
+    if (!String.prototype.normalize) String.prototype.normalize = function () { return String(this); };
+    if (window.console) console.log('[siduri] webview ' + navigator.userAgent.replace(/.*Chrome\/([0-9.]+).*/, '$1') + ' missing:' +
+      ['Promise', 'Map', 'WeakMap', 'Symbol', 'Intl', 'requestAnimationFrame'].filter(function (k) { return !window[k]; }).join(',') +
+      (Object.assign ? '' : ',assign') + (Array.from ? '' : ',from') + (String.prototype.padStart ? '' : ',padStart') + (String.prototype.includes ? '' : ',includes'));
     if (!window.Promise || !window.Map || !window.WeakMap || !window.Symbol || !Object.assign || !Array.from ||
-        !String.prototype.padStart || !String.prototype.includes || !String.prototype.normalize || !window.Intl || !window.requestAnimationFrame)
+        !String.prototype.padStart || !String.prototype.includes || !window.Intl || !window.requestAnimationFrame)
       document.write('<script src="vendor/polyfills.js"><\/script>');
   </script>
   <script src="vendor/hebcal.js"></script>
