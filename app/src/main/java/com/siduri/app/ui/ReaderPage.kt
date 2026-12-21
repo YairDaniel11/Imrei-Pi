@@ -59,7 +59,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
 
     override fun build(): View {
         val t = ui.t
-        if (::list.isInitialized && opened != null) keep = list.firstVisiblePosition to (list.getChildAt(0)?.top ?: 0)
+        if (::list.isInitialized && opened != null) keep = topPos()
         size = p.fontSize
         speed = p.scrollSpeed
         special = null
@@ -185,15 +185,27 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         list.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
             override fun onGlobalLayout() {
                 list.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                android.util.Log.i("siduri", "[siduri] after layout: first=${list.firstVisiblePosition} top=${list.getChildAt(0)?.top} h=${list.height}")
-                if (list.firstVisiblePosition != position || (list.getChildAt(0)?.top ?: y) != y) list.setSelectionFromTop(position, y)
+                if (topPos() != position to y) list.setSelectionFromTop(position, y)
                 list.post {
                     onScrolled()
-                    android.util.Log.i("siduri", "[siduri] now: first=${list.firstVisiblePosition} top=${list.getChildAt(0)?.top} section=${sectionView.text}")
+                    android.util.Log.i("siduri", "[siduri] at ${topPos()}, section ${sectionView.text}")
                 }
             }
         })
         list.requestLayout()
+    }
+
+    /**
+     * The list position at the top of the screen and its top: the first child that is really
+     * seen (ListView keeps the item above it while a few pixels of it lie under the padding).
+     */
+    private fun topPos(): Pair<Int, Int> {
+        val edge = list.paddingTop + ui.dp(3)
+        for (k in 0 until list.childCount) {
+            val c = list.getChildAt(k)
+            if (c.bottom > edge) return (list.firstVisiblePosition + k) to (c.top - list.paddingTop)
+        }
+        return list.firstVisiblePosition to 0
     }
 
     /** List position of item [i] (after the line of the day, if shown). */
@@ -203,7 +215,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
 
     private fun onScrolled() {
         val o = opened ?: return
-        val first = itemAt(list.firstVisiblePosition)
+        val first = itemAt(topPos().first)
         val nav = o.rendered.nav
         var s = -1
         for ((k, i) in nav.withIndex()) if (i <= first) s = k else break
@@ -299,10 +311,10 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
 
     private fun currentSection(): Int {
         val o = opened ?: return -1
-        val first = itemAt(list.firstVisiblePosition)
-        val top = list.getChildAt(0)?.top ?: 0
+        val (fp, top) = topPos()
+        val first = itemAt(fp)
         var s = -1
-        for ((k, i) in o.rendered.nav.withIndex()) if (i < first || (i == first && top >= 0)) s = k
+        for ((k, i) in o.rendered.nav.withIndex()) if (i < first || (i == first && top >= -ui.dp(4))) s = k
         return s
     }
 
@@ -310,11 +322,12 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         val o = opened ?: return
         val nav = o.rendered.nav
         if (nav.isEmpty()) return
-        val first = itemAt(list.firstVisiblePosition)
+        val (fp, top) = topPos()
+        val first = itemAt(fp)
         val target = if (dir > 0) nav.firstOrNull { it > first } else {
             val cur = currentSection()
             // at the start of a section: the one before it
-            val atStart = cur >= 0 && nav[cur] == first && (list.getChildAt(0)?.top ?: 0) >= -ui.dp(4)
+            val atStart = cur >= 0 && nav[cur] == first && top >= -ui.dp(4)
             nav.getOrNull(if (atStart) cur - 1 else cur) ?: nav.first()
         } ?: return
         jump(pos(target), 0)
@@ -331,8 +344,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     }
 
     private fun setSize(v: Int) {
-        val keep = list.firstVisiblePosition
-        val top = list.getChildAt(0)?.top ?: 0
+        val (keep, top) = topPos()
         size = v.coerceIn(12, 48)
         adapter?.notifyDataSetChanged()
         list.setSelectionFromTop(keep, top)
@@ -465,8 +477,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     }
 
     private fun setSizeQuiet(v: Int) {
-        val keep = list.firstVisiblePosition
-        val top = list.getChildAt(0)?.top ?: 0
+        val (keep, top) = topPos()
         size = v
         adapter?.notifyDataSetChanged()
         list.setSelectionFromTop(keep, top)
@@ -476,8 +487,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
 
     private fun savePosition() {
         if (opened == null || !::list.isInitialized) return
-        val first = list.firstVisiblePosition
-        val top = list.getChildAt(0)?.top ?: 0
+        val (first, top) = topPos()
         if (first < list.headerViewsCount) p.setPosition(key(), 0, 0, dayKey)
         else p.setPosition(key(), itemAt(first), top, dayKey)
         if (id.startsWith("teh:")) currentSection().takeIf { it >= 0 }?.let { s ->
