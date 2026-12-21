@@ -21,7 +21,7 @@ function load() {
       beforeParse: process.env.CHROME30 ? (w => w.eval(`
         var dp0 = Object.defineProperty;
         Object.defineProperty = function (o, k, d) {
-          if (k === 'name' && typeof o === 'function') throw new TypeError('Cannot redefine property: name');
+          if ((k === 'name' || k === 'length') && typeof o === 'function') throw new TypeError('Cannot redefine property: ' + k);
           return dp0(o, k, d);
         };
         delete window.Promise; delete window.Map; delete window.WeakMap; delete window.Symbol;
