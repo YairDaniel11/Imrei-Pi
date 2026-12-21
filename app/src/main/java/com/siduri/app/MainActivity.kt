@@ -220,6 +220,7 @@ class MainActivity : Activity() {
     // ---------- opening prayers ----------
 
     fun openPrayer(p: Prayer, overrides: Overrides = Overrides(), date: LocalDate? = null) {
+        if (p.isShortcut) { openRequest(OpenRequest(null, p.id.removePrefix("go:"))); return }
         val day = DayModel.compute(settings)
         val d = date ?: day.dateFor(p)
         if (day.restDay || isAssurBemelacha(d, day.place.israel)) {

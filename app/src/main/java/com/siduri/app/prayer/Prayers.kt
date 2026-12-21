@@ -17,6 +17,8 @@ data class Prayer(val id: String, val title: String, val group: String) {
     val isService get() = id.startsWith("svc:")
     val isCustom get() = id.startsWith("custom:")
     val isTehillim get() = id.startsWith("teh:")
+    /** A shortcut to a section of the daily prayers ("עלינו לשבח"): opens it in the prayer said now. */
+    val isShortcut get() = id.startsWith("go:")
     val engineId get() = id.substringAfter(':')
 }
 
@@ -65,7 +67,11 @@ object Prayers {
         Triple("sheva_brachot", "שבע ברכות", "מועדים ואירועים"),
         Triple("brit_milah", "סדר ברית מילה", "מועדים ואירועים"),
     )
-    val extras = extraDefs.map { (id, t, g) -> Prayer("extra:$id", t, g) }
+    val extras = extraDefs.map { (id, t, g) -> Prayer("extra:$id", t, g) }.let { l ->
+        // next to the other short prayers: opens עלינו לשבח in שחרית, מנחה or ערבית by the time of day
+        val i = l.indexOfFirst { it.id == "extra:tefilat_haderech" }
+        l.subList(0, i) + Prayer("go:עלינו לשבח", "עלינו לשבח", "תפילות") + l.subList(i, l.size)
+    }
 
     val tehillim = listOf(
         Prayer(Tehillim.ID_DAILY, "תהילים יומי", Tehillim.GROUP),

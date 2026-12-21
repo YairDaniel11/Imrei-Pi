@@ -121,7 +121,7 @@ data class OpenRequest(val prayer: String?, val section: String?) {
         /** A whole prayer by name ("ערבית", "תפילת הדרך", "ברכת המזון", "תהילים יומי"), or null. */
         fun prayerByName(said: String, settings: AppSettings): Prayer? {
             serviceId(said)?.let { id -> if (id != "current") Prayers.byId(id)?.let { return it } }
-            val all = allPrayers(settings)
+            val all = allPrayers(settings).filterNot { it.isShortcut }
             val titles = all.map { it.title }
             val ws = wants(said)
             val ks = titles.map { key(it) }

@@ -58,6 +58,14 @@ class OpenRequestTest {
         assertNull(OpenRequest.prayerByName("קריאת שמע", s))
     }
 
+    @Test fun aleinuMenuItemIsAShortcut() {
+        val p = Prayers.byId("go:עלינו לשבח")
+        assertEquals("עלינו לשבח", p?.title)
+        assertEquals(true, p?.isShortcut)
+        val ids = Prayers.extras.map { it.id }
+        assertEquals(ids.indexOf("extra:tefilat_haderech") - 1, ids.indexOf("go:עלינו לשבח"))
+    }
+
     @Test fun currentPrayerIsSearchedFirst() {
         assertEquals(listOf("svc:maariv", "svc:shacharit", "svc:mincha"), OpenRequest.searchOrder("svc:maariv"))
         assertEquals("svc:mincha", OpenRequest.searchOrder("svc:mincha").first())
