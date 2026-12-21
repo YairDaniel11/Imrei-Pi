@@ -19,6 +19,14 @@
     if (window.console) console.log('[siduri] webview ' + navigator.userAgent.replace(/.*Chrome\/([0-9.]+).*/, '$1') + ' missing:' +
       ['Promise', 'Map', 'WeakMap', 'Symbol', 'Intl', 'requestAnimationFrame'].filter(function (k) { return !window[k]; }).join(',') +
       (Object.assign ? '' : ',assign') + (Array.from ? '' : ',from') + (String.prototype.padStart ? '' : ',padStart') + (String.prototype.includes ? '' : ',includes'));
+    // In Chrome 30 a function's "name" cannot be redefined, and core-js tries to (it checks only
+    // Function.prototype): the polyfills stopped half way. Such a name is only cosmetic, so skip it.
+    (function () {
+      var dp = Object.defineProperty;
+      Object.defineProperty = function (o, k, d) {
+        try { return dp(o, k, d); } catch (e) { if (k === 'name' && typeof o === 'function') return o; throw e; }
+      };
+    })();
     if (!window.Promise || !window.Map || !window.WeakMap || !window.Symbol || !Object.assign || !Array.from ||
         !String.prototype.padStart || !String.prototype.includes || !window.Intl || !window.requestAnimationFrame)
       document.write('<script src="vendor/polyfills.js"><\/script>');
