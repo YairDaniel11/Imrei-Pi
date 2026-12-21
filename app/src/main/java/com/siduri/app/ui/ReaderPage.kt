@@ -90,7 +90,8 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
             descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             tag = "reader"
-            setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(40))
+            // room after the end, so the last sections can also come to the top of the screen
+            setPadding(ui.dp(12), ui.dp(4), ui.dp(12), (act.resources.displayMetrics.heightPixels * 0.55f).toInt())
             clipToPadding = false
         }
         list.setOnScrollListener(object : AbsListView.OnScrollListener {
