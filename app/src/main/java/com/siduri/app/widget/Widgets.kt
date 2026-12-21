@@ -66,6 +66,39 @@ private val WIDGET_SIZES = SizeMode.Responsive(
     ),
 )
 
+/**
+ * Shows what went wrong inside the widget itself (and keeps it for the About screen),
+ * instead of the system's bare "problem loading widget".
+ */
+abstract class SafeWidget : GlanceAppWidget() {
+    override fun onCompositionError(context: Context, glanceId: GlanceId, appWidgetId: Int, throwable: Throwable) {
+        WidgetErrors.record(context, javaClass.simpleName, throwable)
+        val rv = android.widget.RemoteViews(context.packageName, com.siduri.app.R.layout.widget_error)
+        rv.setTextViewText(com.siduri.app.R.id.widget_error_text, "שגיאה בווידג'ט:\n" + WidgetErrors.short(throwable))
+        android.appwidget.AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, rv)
+    }
+}
+
+/** Loads the widget's data; a failure is kept and shown instead of an endless loading spinner. */
+internal suspend fun <T> guarded(context: Context, block: suspend () -> T): Result<T> =
+    try { Result.success(block()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (t: Throwable) {
+        WidgetErrors.record(context, "data", t); Result.failure(t)
+    }
+
+@Composable
+private fun ErrorCard(context: Context, t: Throwable) =
+    PrayerCard(context, "שגיאה בווידג'ט", t.javaClass.simpleName, (t.message ?: "").take(120), null)
+
+object WidgetErrors {
+    private fun file(context: Context) = java.io.File(context.filesDir, "widget-error.txt")
+    fun short(t: Throwable): String = (t.javaClass.simpleName + ": " + (t.message ?: "")).take(160)
+    fun record(context: Context, where: String, t: Throwable) {
+        runCatching { file(context).writeText("$where ${Date()}\n" + t.stackTraceToString().take(4000)) }
+    }
+    fun last(context: Context): String? = runCatching { file(context).takeIf { it.exists() }?.readText() }.getOrNull()
+    fun clear(context: Context) { runCatching { file(context).delete() } }
+}
+
 // Day/night colors (the widget follows the system theme)
 private val Bg = ColorProvider(day = Color(0xF2FFF8EC), night = Color(0xF2141210))
 private val Fg = ColorProvider(day = Color(0xFF1B1B1B), night = Color(0xFFEDE6DA))
@@ -101,31 +134,35 @@ private fun PrayerCard(context: Context, label: String, title: String, sub: Stri
 }
 
 /** Tap to open the prayer of this hour. */
-class CurrentPrayerWidget : GlanceAppWidget() {
+class CurrentPrayerWidget : SafeWidget() {
     // a few fixed layouts by size (Exact mode failed on some launchers)
     override val sizeMode: SizeMode = WIDGET_SIZES
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val s = SettingsRepo(context).get()
-        val day = DayModel.compute(s)
-        val list = orderedPrayers(s, day)
+        val data = guarded(context) {
+            val s = SettingsRepo(context).get()
+            val day = DayModel.compute(s)
+            day to orderedPrayers(s, day)
+        }
         provideContent {
-            val p = list.firstOrNull()
-            if (p == null) PrayerCard(context, day.hebrewDate, "שבת שלום", "", null)
-            else PrayerCard(context, "תפילה עכשיו", p.title, day.hebrewDate, MainActivity.CURRENT)
+            data.fold({ (day, list) ->
+                val p = list.firstOrNull()
+                if (p == null) PrayerCard(context, day.hebrewDate, "שבת שלום", "", null)
+                else PrayerCard(context, "תפילה עכשיו", p.title, day.hebrewDate, MainActivity.CURRENT)
+            }, { ErrorCard(context, it) })
         }
     }
 }
 
 /** A prayer the user picked when adding the widget. */
-class CustomPrayerWidget : GlanceAppWidget() {
+class CustomPrayerWidget : SafeWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
     override val sizeMode: SizeMode = WIDGET_SIZES
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val s = SettingsRepo(context).get()
-        val day = DayModel.compute(s)
+        val data = guarded(context) { SettingsRepo(context).get().let { it to DayModel.compute(it) } }
         provideContent {
+            val (s, day) = data.getOrNull() ?: run { ErrorCard(context, data.exceptionOrNull()!!); return@provideContent }
             val prefs = currentState<Preferences>()
             val p = prefs[PRAYER_KEY]?.let { com.siduri.app.prayer.findPrayer(s, it) }
             when {
@@ -142,18 +179,23 @@ class CustomPrayerWidget : GlanceAppWidget() {
 }
 
 /** Today's zmanim; the next one is highlighted. */
-class ZmanimWidget : GlanceAppWidget() {
+class ZmanimWidget : SafeWidget() {
     // a few fixed layouts by size (Exact mode failed on some launchers)
     override val sizeMode: SizeMode = WIDGET_SIZES
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val s = SettingsRepo(context).get()
-        val day = DayModel.compute(s)
-        val now = Date()
-        val list = ZmanimCalc.zmanim(day.civilToday, day.place).filter { it.key != ZmanKey.CHATZOS_LAYLA }
-        val next = list.firstOrNull { it.time.after(now) }?.key
-        val fmt = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = TimeZone.getTimeZone(day.place.tz) }
-        provideContent { ZmanimContent(context, day, list.map { Triple(it.key, fmt.format(it.time), it.time.before(now)) }, next) }
+        val data = guarded(context) {
+            val s = SettingsRepo(context).get()
+            val day = DayModel.compute(s)
+            val now = Date()
+            val list = ZmanimCalc.zmanim(day.civilToday, day.place).filter { it.key != ZmanKey.CHATZOS_LAYLA }
+            val next = list.firstOrNull { it.time.after(now) }?.key
+            val fmt = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = TimeZone.getTimeZone(day.place.tz) }
+            Triple(day, list.map { Triple(it.key, fmt.format(it.time), it.time.before(now)) }, next)
+        }
+        provideContent {
+            data.fold({ (day, rows, next) -> ZmanimContent(context, day, rows, next) }, { ErrorCard(context, it) })
+        }
     }
 }
 

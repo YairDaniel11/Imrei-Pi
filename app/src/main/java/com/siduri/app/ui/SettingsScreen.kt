@@ -366,6 +366,13 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp),
                 )
+                val err = remember { com.siduri.app.widget.WidgetErrors.last(context) }
+                if (err != null) {
+                    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+                    Text("שגיאת ווידג'ט אחרונה (לחיצה מעתיקה):", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+                    Text(err.take(600), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.clickable { clip.setText(androidx.compose.ui.text.AnnotatedString(err)) })
+                }
             }
         }
 
