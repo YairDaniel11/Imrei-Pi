@@ -393,7 +393,7 @@
       if (typeof p === 'string') p = JSON.parse(p);
       state.params = p;
       if (p.display) api.setDisplay(p.display, true);
-      var seq = ++openSeq;
+      var seq = ++openSeq, t0 = Date.now();
       setState('loading', 'טוען…');
       var run = function () {
         return build(p).then(function (r) {
@@ -408,6 +408,7 @@
           })));
           if (p.section) jumpToLabel(p.section, r.nav);
           if (p.autoscroll) setAuto(true);
+          if (global.console) console.log('[siduri] opened ' + (p.service || p.extra || p.id || '') + ' in ' + (Date.now() - t0) + 'ms, ' + state.raw.length + ' chars');
         });
       };
       return run().catch(function (e) {

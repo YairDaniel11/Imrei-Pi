@@ -89,9 +89,17 @@ const intlShim = `
   g.Intl.DateTimeFormat = DTF;
 })(typeof window !== 'undefined' ? window : this);
 `;
+// String.prototype.normalize is missing in Chrome 30 and core-js has none. hebcal only calls it on
+// text that is already composed (Hebrew with nikud, Latin), so returning the string as it is is enough.
+const normalizeShim = `
+;if (!String.prototype.normalize) {
+  Object.defineProperty(String.prototype, 'normalize', { configurable: true, writable: true,
+    value: function normalize() { if (this == null) throw new TypeError('normalize'); return String(this); } });
+}
+`;
 const corejs = fs.readFileSync(require.resolve('core-js-bundle/minified.js'), 'utf8').replace(/\/\/# sourceMappingURL=.*$/m, '');
 fs.mkdirSync(path.join(engineDir, 'vendor'), { recursive: true });
-fs.writeFileSync(path.join(engineDir, 'vendor', 'polyfills.js'), corejs + '\n' + intlShim);
+fs.writeFileSync(path.join(engineDir, 'vendor', 'polyfills.js'), corejs + '\n' + intlShim + normalizeShim);
 
 // everything the reader page runs must be ES5
 const bad = [];

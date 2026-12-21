@@ -13,7 +13,7 @@
   <!-- old WebViews (Android 4.4 and the like): Promise, Map, Symbol … and Intl, before anything else -->
   <script>
     if (!window.Promise || !window.Map || !window.WeakMap || !window.Symbol || !Object.assign || !Array.from ||
-        !String.prototype.padStart || !String.prototype.includes || !window.Intl || !window.requestAnimationFrame)
+        !String.prototype.padStart || !String.prototype.includes || !String.prototype.normalize || !window.Intl || !window.requestAnimationFrame)
       document.write('<script src="vendor/polyfills.js"><\/script>');
   </script>
   <script src="vendor/hebcal.js"></script>
