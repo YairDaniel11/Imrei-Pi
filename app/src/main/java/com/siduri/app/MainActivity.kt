@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
+import android.widget.TextView
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ScrollView
@@ -90,8 +91,26 @@ class MainActivity : Activity() {
         stack.add(HomePage(this))
         handleIntent(intent, fresh = savedInstanceState == null)
         if (root.childCount == 0) showTop(null)
+        if (savedInstanceState == null) CrashLog.take(this)?.let { showCrash(it) }
         root.postDelayed({ if (!isFinishing) reader }, 300)
         thread(name = "reschedule") { runCatching { Scheduler.rescheduleAll(this) } }
+    }
+
+    /** The previous run crashed: show what happened, so the user can send it. */
+    private fun showCrash(text: String) {
+        val body = ui.vertical().apply {
+            addView(ui.note("האפליקציה נסגרה בפעם הקודמת בגלל שגיאה. כדאי לצלם את המסך הזה ולשלוח אותו, כדי שאפשר יהיה לתקן."))
+            addView(TextView(this@MainActivity).apply {
+                this.text = text
+                textSize = 11f
+                setTextColor(theme.sub)
+                setTextIsSelectable(true)
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                textDirection = View.TEXT_DIRECTION_LTR
+                setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4))
+            })
+        }
+        root.post { if (!isFinishing) ui.dialog("שגיאה בפעם הקודמת", body) }
     }
 
     override fun onDestroy() {
