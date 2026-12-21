@@ -161,18 +161,34 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         }
         adapter = Adapter(o.rendered.items)
         list.adapter = adapter
-        keep?.let { (f, top) -> keep = null; list.setSelectionFromTop(f, top) }
+        keep?.let { (f, top) -> keep = null; jump(f, top) }
         if (!restored) {
             restored = true
             val target = section?.let { s -> com.siduri.app.prayer.OpenRequest.matchLabel(s, o.rendered.sections) }?.takeIf { it >= 0 }
             when {
-                target != null -> list.setSelectionFromTop(pos(o.rendered.nav[target]), 0)
+                target != null -> jump(pos(o.rendered.nav[target]), 0)
                 p.resume -> p.position(key())?.takeIf { it.third == dayKey || id.startsWith("teh:all") || id.startsWith("mine:") }?.let {
-                    if (it.first < o.rendered.items.size) list.setSelectionFromTop(pos(it.first), it.second)
+                    if (it.first < o.rendered.items.size) jump(pos(it.first), it.second)
                 }
             }
         }
         list.post { list.requestFocus(); onScrolled() }
+    }
+
+    /**
+     * Puts list position [position] at [y] from the top. Right after a new adapter, ListView
+     * (with keys, not touch) only brings the item into view, so it is done again after the layout.
+     */
+    private fun jump(position: Int, y: Int) {
+        list.setSelectionFromTop(position, y)
+        list.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                list.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                if (list.firstVisiblePosition != position || (list.getChildAt(0)?.top ?: y) != y) list.setSelectionFromTop(position, y)
+                list.post { onScrolled() }
+            }
+        })
+        list.requestLayout()
     }
 
     /** List position of item [i] (after the line of the day, if shown). */
@@ -296,7 +312,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
             val atStart = cur >= 0 && nav[cur] == first && (list.getChildAt(0)?.top ?: 0) >= -ui.dp(4)
             nav.getOrNull(if (atStart) cur - 1 else cur) ?: nav.first()
         } ?: return
-        list.setSelectionFromTop(pos(target), 0)
+        jump(pos(target), 0)
         list.post { onScrolled() }
     }
 
@@ -304,7 +320,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         val o = opened ?: return
         if (o.rendered.nav.isEmpty()) { ui.toast("אין קטעים בתפילה הזו"); return }
         ui.choose("קטעים", o.rendered.sections, currentSection()) { i ->
-            list.setSelectionFromTop(pos(o.rendered.nav[i]), 0)
+            jump(pos(o.rendered.nav[i]), 0)
             list.post { onScrolled() }
         }
     }
