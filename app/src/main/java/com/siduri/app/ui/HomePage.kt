@@ -72,7 +72,7 @@ class HomePage(act: MainActivity) : Page(act) {
 
     private fun currentCard(p: Prayer): View = with(ui) {
         val card = horizontal().apply {
-            background = selectable(blend(t.surface, accent, 0.22f), 18)
+            background = selectable(Ui.blend(t.surface, accent, 0.22f), 18)
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
         val col = vertical()
