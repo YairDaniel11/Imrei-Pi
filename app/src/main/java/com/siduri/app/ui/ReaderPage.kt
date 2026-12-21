@@ -201,8 +201,10 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         override fun getItem(i: Int) = items[i]
         override fun getItemId(i: Int) = i.toLong()
         override fun getViewTypeCount() = 1
-        override fun isEnabled(i: Int) = false
-        override fun areAllItemsEnabled() = false
+        // enabled, or ListView ignores setSelectionFromTop when it is driven by keys
+        // (it only moves to "selectable" items); the selector is transparent
+        override fun isEnabled(i: Int) = true
+        override fun areAllItemsEnabled() = true
 
         override fun getView(i: Int, convert: View?, parent: ViewGroup?): View {
             val tv = (convert as? TextView) ?: TextView(act).apply {
