@@ -147,7 +147,7 @@ class AboutPage(act: MainActivity) : ListPage(act, "אודות") {
         c.addView(ui.text("אמרי פי $v", ui.titleSp, ui.t.text, bold = true).apply { setPadding(ui.dp(ui.padH), ui.dp(8), ui.dp(ui.padH), ui.dp(4)) })
         c.addView(ui.note("סידור לאנדרואיד, גם לטלפונים עם מקשים ולאנדרואיד 4.4. עובד בלי אינטרנט."))
         c.addView(ui.header("מקשים בתפילה"))
-        c.addView(ui.note("▲▼ גלילה · 2/8 דף · 4/6 קטע קודם והבא · 5 או תפריט: רשימת הקטעים · * # גודל אותיות · 0 גלילה אוטומטית · 1 לתחילה · חזרה יוצא"))
+        c.addView(ui.note("▲▼ גלילה · 2/8 דף · 4 או ◀ הקטע הבא · 6 או ▶ הקטע הקודם · 5 או תפריט: רשימת הקטעים, ובה מספר פותח את הקטע שלו · * # גודל אותיות · 0 גלילה אוטומטית · 1 לתחילה · חזרה יוצא"))
         c.addView(ui.header("קרדיטים"))
         for (l in CREDITS) c.addView(ui.note(l))
     }

@@ -90,6 +90,8 @@ class PrayerText(ctx: Context) : TextView(ctx) {
             tv.justify = said && p.justify
             if (Build.VERSION.SDK_INT >= 26) tv.justificationMode =
                 if (tv.justify) Layout.JUSTIFICATION_MODE_INTER_WORD else Layout.JUSTIFICATION_MODE_NONE
+            // the font itself has no bold: the letters are thickened, also on Android 4.4
+            tv.paint.isFakeBoldText = type == Item.HEADER
             fun look(scale: Float, color: Int, face: android.graphics.Typeface, side: Int, top: Int, bottom: Int) {
                 tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, base * scale)
                 tv.setTextColor(color)
@@ -97,8 +99,8 @@ class PrayerText(ctx: Context) : TextView(ctx) {
                 tv.setPadding(ui.dp(side), ui.dp(top), ui.dp(side), ui.dp(bottom))
             }
             when (type) {
-                Item.HEADER -> look(0.95f, Colors.of(p.colorInstr, t.readerBg) ?: t.readerAccent,
-                    android.graphics.Typeface.create(f, android.graphics.Typeface.BOLD), 0, 14, 4)
+                // one size larger than the prayer
+                Item.HEADER -> look((base + 1) / base, Colors.of(p.colorInstr, t.readerBg) ?: t.readerAccent, f, 0, 14, 4)
                 Item.INSTRUCTION -> look(0.72f, Colors.of(p.colorInstr, t.readerBg) ?: t.readerInstr, Fonts.ui(tv.context, t.uiFont), 0, 4, 4)
                 Item.NOTE -> look(0.68f, Ui.blend(t.readerText, t.readerBg, 0.35f), Fonts.ui(tv.context, t.uiFont), 0, 2, 2)
                 Item.SPECIAL -> {

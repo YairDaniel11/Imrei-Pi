@@ -1,7 +1,8 @@
 """Reads a uiautomator dump and a screenshot of the emulator, and says in words what they show:
 texts <xml>; button <xml> <png> <label>; arrows <xml> <png> ""; fonts <dir>;
 softkeys <xml> (the captions at the bottom, from left to right); edges <xml> <png> "" (where each
-line of the prayer ends); colors <xml> <png> "" (the colors most seen); widget <xml> <png> "" (its colors)"""
+line of the prayer ends); colors <xml> <png> "" (the colors most seen); widget <xml> <png> "" (its colors);
+word <xml> <png> <text> (the size of its letters and how much ink they have)"""
 import collections, glob, hashlib, os, re, sys
 kind = sys.argv[1]
 
@@ -41,6 +42,21 @@ elif kind == "softkeys":
     low = max(a["box"][3] for a in all_ if "com.siduri" in a.get("package", ""))
     row = sorted((a["box"][0], a["box"][2], a["text"]) for a in all_ if a.get("text") and a["box"][3] >= low - 12 and a["box"][3] - a["box"][1] < 60)
     print("   at the bottom, left to right:", " | ".join("%s (%d-%d)" % (t, x0, x1) for x0, x1, t in row) or "nothing")
+elif kind == "word":
+    from PIL import Image
+    im = Image.open(sys.argv[3]).convert("L")
+    for a in nodes(sys.argv[2]):
+        if re.sub("[\u0591-\u05c7]", "", a.get("text") or "") == sys.argv[4]:
+            g = im.crop(a["box"])
+            bg = collections.Counter(g.getdata()).most_common(1)[0][0]
+            pts = [(x, y) for y in range(g.height) for x in range(g.width) if abs(g.getpixel((x, y)) - bg) > 60]
+            if pts:
+                w = max(p[0] for p in pts) - min(p[0] for p in pts) + 1
+                h = max(p[1] for p in pts) - min(p[1] for p in pts) + 1
+                print("   %s: %d x %d, ink %d (%d%% of its box)" % (sys.argv[4], w, h, len(pts), 100 * len(pts) // (w * h)))
+            break
+    else:
+        print("   not on the screen: " + sys.argv[4])
 elif kind == "widget":
     from PIL import Image
     im = Image.open(sys.argv[3]).convert("RGB")

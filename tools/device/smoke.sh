@@ -10,19 +10,6 @@ $A wait-for-device
 $A shell getprop ro.build.version.release
 $A logcat -c
 ver() { $A shell dumpsys package com.siduri.app | tr -d '\r' | grep -o "versionCode=[0-9]*\|versionName=.*"; }
-if [ -f old.apk ]; then
-  echo "== over the build before: its settings stay"
-  $A root >/dev/null 2>&1; sleep 3; $A wait-for-device
-  $A install -r old.apk; ver; $A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 8
-  P=/data/data/com.siduri.app/shared_prefs/settings.xml
-  echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"nusach\">edot_mizrach</string><string name=\"style\">night</string><int name=\"fontSize\" value=\"27\" /></map>" > "$OUT/old.xml"
-  $A shell am force-stop com.siduri.app; $A push "$OUT/old.xml" $P >/dev/null 2>&1; $A shell chmod 666 $P
-  $A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 6; $A shell am force-stop com.siduri.app
-  $A install -r "$APK" || exit 1; ver; $A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 8
-  $A shell cat $P | tr -d '\r' | grep -o 'name="\(nusach\|style\|fontSize\)"[^/]*'; echo "  crashes: $($A logcat -d | grep -c 'FATAL EXCEPTION')"
-  $A uninstall com.siduri.app
-fi
-$A install -r "$APK" || exit 1
 shot() { $A shell screencap -p /data/local/tmp/s.png && $A pull /data/local/tmp/s.png "$OUT/$1.png" >/dev/null 2>&1; }
 alive() { $A shell ps | grep -c com.siduri.app; }
 pid() { $A shell ps | grep com.siduri.app | head -1 | awk '{print $2}'; }
@@ -50,20 +37,52 @@ tapby() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1
 # settings and three prayers of the user, put in as root
 # starts the app with exactly these settings, given as name=value (a number, true/false, or words)
 setp() { local kv k v x="<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>"
-  for kv in nusach=ashkenaz teamim=all resume=false "$@"; do k=${kv%%=*}; v=${kv#*=}
+  for kv in nusach=ashkenaz teamim=all ${RESUME-resume=false} "$@"; do k=${kv%%=*}; v=${kv#*=}
     case "$v" in true|false) x="$x<boolean name=\"$k\" value=\"$v\" />";; *[!0-9]*) x="$x<string name=\"$k\">$v</string>";; *) x="$x<int name=\"$k\" value=\"$v\" />";; esac; done
   echo "$x</map>" > "$OUT/settings.xml"; $A shell am force-stop com.siduri.app; $A shell rm -f $PREFS.bak; $A push "$OUT/settings.xml" $PREFS >/dev/null 2>&1; $A shell chmod 666 $PREFS
   $A shell am start -n com.siduri.app/.MainActivity >/dev/null 2>&1; sleep 5; key 19; }  # a key ends the touch mode of the taps
 # opens a row of the page by its words: down until it is seen, then a tap
 find() { local i; for i in 1 2 3 4 5 6 7 8 9; do tapby "$1" | grep -q tapped && { echo "  opened $1"; return; }; for j in 1 2 3 4 5; do $A shell input keyevent 20; done; done; echo "  no $1"; }
+at() { $A logcat -d -v time | tr -d '\r' | grep -E "\[siduri\] (at|jump|x?[a-z:]* begins)" | tail -"$1" | sed 's/^.*\[siduri\]/   /'; }
+if [ -f old.apk ]; then
+  echo "== over the build before: its settings stay"
+  $A root >/dev/null 2>&1; sleep 3; $A wait-for-device
+  $A install -r old.apk; ver; $A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 8
+  echo "-- the build before: ערבית from the start, five times; then left at קריאת שמע and opened again; a heading"
+  RESUME=""; for i in 1 2 3 4 5; do setp; key 10 4; texts | head -3; $A shell am force-stop com.siduri.app; done
+  setp; key 10 4; key 13 2; key 4 2; key 10 4; texts | head -3; at 3; unset RESUME
+  setp style=clean mode=light; key 82 2; key 23 3; key 23 3; look 00-heading-old word "עמידה"
+  P=/data/data/com.siduri.app/shared_prefs/settings.xml
+  echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"nusach\">edot_mizrach</string><string name=\"style\">night</string><int name=\"fontSize\" value=\"27\" /></map>" > "$OUT/old.xml"
+  $A shell am force-stop com.siduri.app; $A push "$OUT/old.xml" $P >/dev/null 2>&1; $A shell chmod 666 $P
+  $A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 6; $A shell am force-stop com.siduri.app
+  $A install -r "$APK" || exit 1; ver; $A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 8
+  $A shell cat $P | tr -d '\r' | grep -o 'name="\(nusach\|style\|fontSize\)"[^/]*'; echo "  crashes: $($A logcat -d | grep -c 'FATAL EXCEPTION')"
+  $A uninstall com.siduri.app
+fi
+$A install -r "$APK" || exit 1
 T0=$(date +%s)
 $A root >/dev/null 2>&1; sleep 3; $A wait-for-device
 $A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 8; $A shell am force-stop com.siduri.app
+step "the beginning of ערבית: five times as installed, then left at a later section and opened again"
+RESUME=""; for i in 1 2 3 4 5; do setp nusach=sfard; key 10 4; at 1; texts | head -4; $A shell am force-stop com.siduri.app; done
+setp; key 10 4; at 1; key 11 2; key 11 2; at 1; key 4 2; key 10 4; at 1
+echo "-- the same with the setting on: where it was left"; RESUME=resume=true; setp; key 10 4; key 11 2; key 11 2; at 1; key 4 2; key 10 4; at 1; unset RESUME
+step "4 goes on, 6 goes back, up to the beginning; the arrows as before"
+setp; key 10 4; for k in 11 11 11 13 13 13 13 21 22; do key $k 2; echo "  key $k:"; at 1; done; texts | head -3
+step "the list of sections, by number: 3; then in שחרית 12, 1 alone, 4 after the list was closed and opened"
+key 12 2; texts | head -12; key 10 2; at 1; key 12 2; key 11 2; at 1; key 4 2
+key 8 4; key 12 2; texts | head -8; key 8 0; key 9 2; at 1; key 12 2; key 8 3; at 1; key 12 2; key 9 0; key 23 2; at 1; key 4 2
+step "zmanim: 4 the next day, 6 the one before; the calendar"
+key 16 3; texts | head -3; key 11 2; texts | head -3; key 13 2; key 13 2; texts | head -3; key 4 2
+$A shell am start -n com.siduri.app/.MainActivity --es item page:calendar >/dev/null; sleep 4; texts | head -2; key 11 2; texts | head -2; key 13 2; key 13 2; texts | head -2; key 4 2
+step "a heading: one size larger, bold"; setp style=clean mode=light; key 82 2; key 23 3; key 23 3; look 01-heading-new word "עמידה"
+for f in frank ezra keter heebo rashi; do setp font=$f; key 82 2; key 23 3; key 23 3; look "02-heading-$f" word "עמידה"; done
 step "ברכת המזון starts with its words"; setp; key 12 4; texts | head -6
 step "the count of the Omer inside maariv (the 8th night, 29 April 2027), then the emulator's own date again"
 NOW=$($A shell date +%Y%m%d.%H%M%S | tr -d '\r')
 $A shell date -s 20270429.183000; setp; key 10 4
-for i in $(seq 1 30); do key 13 1; texts > "$OUT/t.txt"; grep -q "  ספירת העומר\|\* ספירת העומר" "$OUT/t.txt" && break; done; echo "  section $i"
+for i in $(seq 1 30); do key 11 1; texts > "$OUT/t.txt"; grep -q "  ספירת העומר\|\* ספירת העומר" "$OUT/t.txt" && break; done; echo "  section $i"
 for i in $(seq 1 12); do texts > "$OUT/t.txt"; grep -q "היום שמונה" "$OUT/t.txt" && break; key 15 1; done; echo "  page $i"; cat "$OUT/t.txt"
 $A shell date -s "$NOW"
 step "a widget on the home screen, in each color"
@@ -98,7 +117,7 @@ sleep 12; echo "alive: $(alive)"; mem; shot 1-home; screen
 $A logcat -d -v time | grep -E "Displayed com.siduri" | tail -3
 step "home keys ▼▼▼▲"; key 20; key 20; key 20; key 19; shot 2-keys; screen
 step "key 3: maariv"; key 10 4; shot 3-maariv; screen
-step "reader: ▼ ▼ 8 6 6 4"; key 20; key 20; key 15; key 13; key 13; key 11 2; shot 4-scroll; screen
+step "reader: ▼ ▼ 8 4 4 6"; key 20; key 20; key 15; key 11; key 11; key 13 2; shot 4-scroll; screen
 step "reader: # # (bigger), 5 (sections list)"; key 18; key 18 2; key 12 2; shot 5-sections; screen
 step "back (closes the list), back (leaves the prayer)"; key 4 2; key 4 2; shot 6-home; screen
 step "assistant: section=עלינו לשבח"
@@ -118,9 +137,9 @@ step "auto scroll: 0 in shacharit, the menu over it, back, then home and return"
 key 8 4; key 7 4; shot 15-auto; key 82 3; said 1; shot 16-auto-menu; key 4 3; said 1; shot 17-auto-goes-on
 key 3 4; said 1; $A shell am start -n com.siduri.app/.MainActivity; sleep 3; shot 18-auto-after-home; key 4 2
 step "te'amim and passages: the sections of shacharit up to פסוקי דזמרה, then תיקון חצות"
-key 8 3; for i in $(seq 1 14); do key 13; done; shot 19-psukei; screen; key 15 2; shot 20-hodu; key 15 2; shot 21-psalms; key 4 2
+key 8 3; for i in $(seq 1 14); do key 11; done; shot 19-psukei; screen; key 15 2; shot 20-hodu; key 15 2; shot 21-psalms; key 4 2
 $A shell am start -a il.ozerishi.action.OPEN_ITEM --es id "'section=תיקון חצות'" --es source test -n com.siduri.app/.MainActivity
-sleep 5; key 13 2; key 15 2; shot 22-tikkun; screen; key 4 3
+sleep 5; key 11 2; key 15 2; shot 22-tikkun; screen; key 4 3
 step "שמירת ערנות: on, after one minute, with te'amim in every verse; auto scroll at speed 1 runs all the while"
 $A shell am force-stop com.siduri.app
 $A root >/dev/null 2>&1; sleep 4; $A wait-for-device
@@ -128,7 +147,7 @@ $A shell cat $PREFS | tr -d '\r' | sed -e '/"alert\|"teamim"\|"scrollSpeed"\|"nu
 grep -c alertMinutes "$OUT/settings.xml"
 $A push "$OUT/settings.xml" $PREFS >/dev/null 2>&1; $A shell chmod 666 $PREFS
 $A shell am start -n com.siduri.app/.MainActivity; sleep 6
-key 8 4; for i in $(seq 1 12); do key 13; done; shot 23-psukei-all; key 15 2; shot 24-psukei-all-2; key 15 2; shot 25-psukei-all-3
+key 8 4; for i in $(seq 1 12); do key 11; done; shot 23-psukei-all; key 15 2; shot 24-psukei-all-2; key 15 2; shot 25-psukei-all-3
 key 7 1; echo "  auto on, no key for 75 s"; sleep 75; said 6; shot 26-alert; key 7 2; key 4 2
 step "fixes list 2"
 $A shell dumpsys window | tr -d '\r' | grep -m1 -o "mCurConfiguration=.*"; date; $A shell date
@@ -164,7 +183,7 @@ SICK=/data/data/com.siduri.app/shared_prefs/sick.xml
 setp; key 82 2; key 23 3; find "שמות חולים"; $A shell input text AAAA; sleep 1; tapby "שמירה"; tapby "אישור"; texts | grep -A3 "חולים"; $A shell cat $SICK | tr -d '\r'; echo
 echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"names\">ראובן בן לאה&#10;שמעון בן לאה</string></map>" > "$OUT/sick.xml"
 # goes by sections to the עמידה of mincha, then down page by page until the words are seen
-seek() { local i; for i in $(seq 1 12); do texts > "$OUT/t.txt"; grep -q "מגן אברהם\|אדני שפתי\|עמידה" "$OUT/t.txt" && break; key 13 1; done; echo "  section $i"
+seek() { local i; for i in $(seq 1 12); do texts > "$OUT/t.txt"; grep -q "מגן אברהם\|אדני שפתי\|עמידה" "$OUT/t.txt" && break; key 11 1; done; echo "  section $i"
   for i in $(seq 1 30); do texts > "$OUT/t.txt"; grep -q "רפאנו" "$OUT/t.txt" && { grep -A3 "רפאנו" "$OUT/t.txt" | head -4; break; }; key 15 1; done
   key 15 1; texts | grep "$1\|חולי" || echo "  not seen: $1"; }
 $A shell am force-stop com.siduri.app; $A push "$OUT/sick.xml" $SICK >/dev/null 2>&1; $A shell chmod 666 $SICK
@@ -173,7 +192,7 @@ shot 63-sick
 setp sickOn=false; key 9 4; seek "ראובן"
 $A shell rm -f $SICK
 echo "-- justified lines, without and with te'amim, beside the usual ones"
-for j in false true; do for te in none all; do setp justify=$j teamim=$te; key 8 4; for i in 1 2 3 4 5 6 7 8 9 10; do key 13 0; done; sleep 2; look "64-justify-$j-$te" edges ""; done; done
+for j in false true; do for te in none all; do setp justify=$j teamim=$te; key 8 4; for i in 1 2 3 4 5 6 7 8 9 10; do key 11 0; done; sleep 2; look "64-justify-$j-$te" edges ""; done; done
 echo "  scrolling justified text:"; $A logcat -c; for i in $(seq 1 12); do key 15 0; done; sleep 2; $A logcat -d | grep -c "Skipped"; $A logcat -d | grep "Skipped" | tail -3
 echo "-- fonts: some of them"
 for f in david frank heebo rashi; do setp font=$f; key 8 4; shot "40-font-$f"; done

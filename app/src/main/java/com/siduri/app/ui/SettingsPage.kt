@@ -36,7 +36,7 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
             ui.input("שמות חולים", p.sickNames, "למשל: פלוני בן פלונית", multiline = true, help = "כל שם בשורה משלו. מחיקת הכול מורידה את התוספת מהתפילה.") { p.sickNames = it.trim(); true }
         })
         if (sick > 0) add(ui.switchRow("הצגת החולים בתפילה", p.sickOn) { p.sickOn = it })
-        add(ui.switchRow("המשך מהמקום שעצרתי", p.resume, "כל תפילה נפתחת איפה שהפסקת באותו יום") { p.resume = it })
+        add(ui.switchRow("המשך מהמקום שעצרתי", p.resume, "כבוי: כל תפילה נפתחת מההתחלה. פועל: איפה שהפסקת באותו יום") { p.resume = it })
         add(ui.switchRow("מסך דולק בזמן תפילה", p.keepScreenOn) { p.keepScreenOn = it })
 
         add(ui.switchRow("שמירת ערנות", p.alert, "רטט בתפילה כשלא לחצת ולא נגעת זמן מה, גם בזמן גלילה אוטומטית") { p.alert = it })

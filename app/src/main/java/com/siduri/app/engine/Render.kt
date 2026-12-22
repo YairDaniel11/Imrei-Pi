@@ -68,9 +68,12 @@ internal class ItemList(size: Int = 64) {
     }
 }
 
-/** A prayer ready to show: its items, and for each section header, its index in [items]. */
-class Rendered(val items: List<Item>, val nav: List<Int>) {
-    val sections: List<String> get() = nav.map { items[it].lines.firstOrNull() ?: "" }
+/**
+ * A prayer ready to show: its items, and for each section its first index in [items]: that of its
+ * header, or for the beginning that has none ([Sections.withStart]) 0, and its name is [start].
+ */
+class Rendered(val items: List<Item>, val nav: List<Int>, val start: String? = null) {
+    val sections: List<String> get() = nav.mapIndexed { k, i -> if (k == 0 && start != null) start else items[i].lines.firstOrNull() ?: "" }
 }
 
 /** What JavaScript's \s matches (Android 4.4's regex has no (?U), and Java's \s is ASCII only). */

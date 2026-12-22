@@ -82,8 +82,8 @@ class Prefs private constructor(ctx: Context) {
 
     /** A line at the top of the prayer with what is special today (יעלה ויבוא, הלל …). */
     var specialLine: Boolean get() = bool("specialLine", true); set(v) = setBool("specialLine", v)
-    /** Open each prayer where it was left (within the same day). */
-    var resume: Boolean get() = bool("resume", true); set(v) = setBool("resume", v)
+    /** Open each prayer where it was left (within the same day), not at its beginning. */
+    var resume: Boolean get() = bool("resume", false); set(v) = setBool("resume", v)
 
     /** What keys 1–9 open on the home page: "1=shacharit,2=mincha,…". */
     var homeKeys: String get() = str("homeKeys", DEFAULT_KEYS); set(v) = setStr("homeKeys", v)

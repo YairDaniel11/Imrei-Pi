@@ -24,6 +24,7 @@ import com.siduri.app.MainActivity
 import com.siduri.app.Siddur
 import com.siduri.app.Today
 import com.siduri.app.engine.Item
+import com.siduri.app.engine.Sections
 import com.siduri.app.engine.Teamim
 import com.siduri.app.prayer.AlertClock
 import kotlin.concurrent.thread
@@ -199,12 +200,15 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
             restored = true
             val target = section?.let { s -> com.siduri.app.prayer.OpenRequest.matchLabel(s, o.rendered.sections) }?.takeIf { it >= 0 }
             when {
-                target != null -> jump(pos(o.rendered.nav[target]), 0)
-                p.resume -> p.position(key())?.takeIf { it.third == dayKey || id.startsWith("teh:all") || id.startsWith("mine:") }?.let {
-                    if (it.first < o.rendered.items.size) jump(pos(it.first), it.second)
-                }
+                target != null -> toItem(o.rendered.nav[target])
+                // the book of תהילים goes on from where it was; a prayer only if the settings ask for it
+                p.resume || id == com.siduri.app.prayer.Tehillim.ID_ALL -> p.position(key())
+                    ?.takeIf { it.third == dayKey || id == com.siduri.app.prayer.Tehillim.ID_ALL || id.startsWith("mine:") }?.let {
+                        if (it.first < o.rendered.items.size) jump(pos(it.first), it.second)
+                    }
             }
         }
+        list.post { android.util.Log.i("siduri", "[siduri] $id begins at ${topPos()}, section ${sectionView.text}, resume=${p.resume}") }
         list.post { list.requestFocus(); onScrolled() }
     }
 
@@ -251,8 +255,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         val o = opened ?: return
         val first = itemAt(topPos().first)
         val nav = o.rendered.nav
-        var s = -1
-        for ((k, i) in nav.withIndex()) if (i <= first) s = k else break
+        val s = Sections.current(nav, first)
         if (s != lastSection) {
             lastSection = s
             sectionView.text = if (s >= 0) o.rendered.sections[s] else ""
@@ -320,38 +323,25 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     private fun page(dir: Int) = by(dir * (viewH() - ui.dp(36)))
     private fun step(dir: Int) = by(dir * (list.height - list.paddingTop - list.paddingBottom).coerceAtLeast(ui.dp(100)) / 4)
 
-    private fun currentSection(): Int {
-        val o = opened ?: return -1
-        val (fp, top) = topPos()
-        val first = itemAt(fp)
-        var s = -1
-        for ((k, i) in o.rendered.nav.withIndex()) if (i < first || (i == first && top >= -ui.dp(4))) s = k
-        return s
-    }
+    private fun currentSection(): Int = opened?.let { Sections.current(it.rendered.nav, itemAt(topPos().first)) } ?: -1
 
     private fun section(dir: Int) {
-        val o = opened ?: return
-        val nav = o.rendered.nav
-        if (nav.isEmpty()) return
+        val nav = opened?.rendered?.nav ?: return
         val (fp, top) = topPos()
         val first = itemAt(fp)
-        val target = if (dir > 0) nav.firstOrNull { it > first } else {
-            val cur = currentSection()
-            // at the start of a section: the one before it
-            val atStart = cur >= 0 && nav[cur] == first && top >= -ui.dp(4)
-            nav.getOrNull(if (atStart) cur - 1 else cur) ?: nav.first()
-        } ?: return
-        jump(pos(target), 0)
+        toItem((if (dir > 0) Sections.next(nav, first) else Sections.back(nav, first, top >= -ui.dp(4))) ?: return)
+    }
+
+    /** Item [i] at the top; the beginning is with the line of the day over it. */
+    private fun toItem(i: Int) {
+        jump(if (i == 0) 0 else pos(i), 0)
         list.post { onScrolled() }
     }
 
     fun sections() {
         val o = opened ?: return
         if (o.rendered.nav.isEmpty()) { ui.toast("אין קטעים בתפילה הזו"); return }
-        ui.choose("קטעים", o.rendered.sections, currentSection()) { i ->
-            jump(pos(o.rendered.nav[i]), 0)
-            list.post { onScrolled() }
-        }
+        ui.choose("קטעים", o.rendered.sections, currentSection(), numbered = true) { i -> toItem(o.rendered.nav[i]) }
     }
 
     private fun setSize(v: Int) {
@@ -457,8 +447,9 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
             KeyEvent.KEYCODE_DPAD_UP -> { if (down) { if (auto) { if (first) speed(-1) } else step(-1) }; return true }
             KeyEvent.KEYCODE_8 -> { if (down) page(1); return true }
             KeyEvent.KEYCODE_2 -> { if (down) page(-1); return true }
-            KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_DPAD_LEFT -> { if (first) section(1); return true }
-            KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_DPAD_RIGHT -> { if (first) section(-1); return true }
+            // the text goes from right to left: the keys on the left (◀, 4) go on, those on the right go back
+            KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_DPAD_LEFT -> { if (first) section(1); return true }
+            KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_DPAD_RIGHT -> { if (first) section(-1); return true }
             KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                 if (first) { if (auto) stopAuto() else sections() }
                 return true

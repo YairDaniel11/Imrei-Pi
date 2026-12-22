@@ -364,12 +364,17 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
         return d
     }
 
-    /** Pick one item from a list. The current item is highlighted and focused. */
-    fun choose(title: String?, items: List<CharSequence>, selected: Int = -1, subs: List<String?>? = null, onPick: (Int) -> Unit): Dialog {
+    /**
+     * Pick one item from a list. The current item is highlighted and focused. [numbered]: each has
+     * its number, and typing it on the keys picks it (a number of two digits: one after the other).
+     */
+    fun choose(title: String?, items: List<CharSequence>, selected: Int = -1, subs: List<String?>? = null,
+               numbered: Boolean = false, onPick: (Int) -> Unit): Dialog {
         val list = vertical()
         var d: Dialog? = null
         var focus: View? = null
-        items.forEachIndexed { i, label ->
+        items.forEachIndexed { i, item ->
+            val label: CharSequence = if (numbered) "${i + 1}. $item" else item
             val r = row(if (i == selected) android.text.SpannableStringBuilder("✓ ").append(label) else label, subs?.getOrNull(i), null, "pick:$i") {
                 d?.dismiss(); onPick(i)
             }
@@ -378,8 +383,31 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
             if (i == selected || (selected < 0 && i == 0)) focus = r
         }
         d = dialog(title, list)
+        if (numbered) byNumber(d, list, items.size, onPick)
         focus?.post { focus?.requestFocus() }
         return d
+    }
+
+    private fun byNumber(d: Dialog, list: LinearLayout, count: Int, onPick: (Int) -> Unit) {
+        val pick = com.siduri.app.engine.DigitPick(count)
+        fun open() { val i = pick.typed - 1; if (i >= 0 && d.isShowing) { d.dismiss(); onPick(i) } }
+        val late = Runnable { open() }
+        d.setOnKeyListener { _, code, e ->
+            val digit = when (code) {
+                in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> code - KeyEvent.KEYCODE_0
+                in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> code - KeyEvent.KEYCODE_NUMPAD_0
+                else -> { list.removeCallbacks(late); pick.clear(); return@setOnKeyListener false }
+            }
+            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+                list.removeCallbacks(late)
+                if (pick.press(digit)) open()
+                else if (pick.typed > 0) {
+                    list.getChildAt(pick.typed - 1)?.requestFocus()
+                    list.postDelayed(late, DIGIT_WAIT)
+                }
+            }
+            true
+        }
     }
 
     /** Several items on or off. [onDone] gets the chosen indexes. */
@@ -495,6 +523,9 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
     }
 
     companion object {
+        /** How long a digit waits for another one, in milliseconds. */
+        private const val DIGIT_WAIT = 1200L
+
         // plain bit arithmetic (not android.graphics.Color), so the unit tests can run it
         private fun ch(c: Int, shift: Int) = (c ushr shift) and 0xFF
 

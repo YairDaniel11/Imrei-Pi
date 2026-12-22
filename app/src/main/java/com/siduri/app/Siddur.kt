@@ -12,6 +12,7 @@ import com.siduri.app.engine.Library
 import com.siduri.app.engine.Profile
 import com.siduri.app.engine.Rendered
 import com.siduri.app.engine.Services
+import com.siduri.app.engine.Sections
 import com.siduri.app.engine.Sick
 import com.siduri.app.prayer.Tehillim
 import com.siduri.app.util.LocalDate
@@ -173,7 +174,7 @@ object Catalog {
             }
             id.startsWith("mine:") -> {
                 val e = com.siduri.app.data.Mine.get(ctx, id.removePrefix("mine:")) ?: return null
-                return Opened(id, e.title, mineRendered(e.text))
+                return Opened(id, e.title, Sections.withStart(mineRendered(e.text)))
             }
             id.startsWith("teh:") -> {
                 val t = Tehillim.open(ctx, p, day, id) ?: return null
@@ -182,7 +183,7 @@ object Catalog {
             else -> return null
         }
         if (r == null || r.items.isEmpty()) return null
-        return Opened(id, title, withName(r, dn))
+        return Opened(id, title, Sections.withStart(withName(r, dn)))
     }
 
     /** A passage the user wrote: a line that starts with "#" is a heading. */
@@ -244,5 +245,5 @@ object Catalog {
     /** The Name as the user wants it, in every line. */
     fun withName(r: Rendered, mode: String): Rendered =
         if (mode == DivineName.SOURCE) r
-        else Rendered(r.items.map { it.with(it.lines.map { l -> DivineName.apply(l, mode) }) }, r.nav)
+        else Rendered(r.items.map { it.with(it.lines.map { l -> DivineName.apply(l, mode) }) }, r.nav, r.start)
 }

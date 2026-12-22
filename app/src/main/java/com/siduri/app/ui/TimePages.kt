@@ -17,7 +17,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** The zmanim of a day, with a reminder before any of them. ◀ ▶ and 4/6 move a day. */
+/** The zmanim of a day, with a reminder before any of them. ◀ and 4 the next day, ▶ and 6 the one before. */
 class ZmanimPage(act: MainActivity, private var date: LocalDate? = null) : Page(act) {
     override fun build(): View {
         val place = Place.from(p)
@@ -80,8 +80,8 @@ class ZmanimPage(act: MainActivity, private var date: LocalDate? = null) : Page(
         val first = e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0
         when (e.keyCode) {
             // as the arrows on the screen: left is the next day, right the one before
-            KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_DPAD_LEFT -> { if (first) move(1); return true }
-            KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_DPAD_RIGHT -> { if (first) move(-1); return true }
+            KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_DPAD_LEFT -> { if (first) move(1); return true }
+            KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_DPAD_RIGHT -> { if (first) move(-1); return true }
         }
         return false
     }
@@ -106,7 +106,7 @@ class ZmanimPage(act: MainActivity, private var date: LocalDate? = null) : Page(
     }
 }
 
-/** A Hebrew month, a row a day, with holidays and the parasha. ◀ ▶ and 4/6 move a month; OK shows the day's zmanim. */
+/** A Hebrew month, a row a day, with holidays and the parasha. ◀ and 4 the next month, ▶ and 6 the one before; OK shows the day's zmanim. */
 class CalendarPage(act: MainActivity) : Page(act) {
     /** Any day in the month shown. */
     private var anchor: LocalDate? = null
@@ -147,8 +147,8 @@ class CalendarPage(act: MainActivity) : Page(act) {
 
     override fun onKey(e: KeyEvent): Boolean {
         val first = e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0
-        val ahead = e.keyCode == KeyEvent.KEYCODE_6 || e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
-        if (!ahead && e.keyCode != KeyEvent.KEYCODE_4 && e.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return false
+        val ahead = e.keyCode == KeyEvent.KEYCODE_4 || e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+        if (!ahead && e.keyCode != KeyEvent.KEYCODE_6 && e.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return false
         if (first) {
             val place = Place.from(p)
             val a = anchor ?: todayAt(place)
