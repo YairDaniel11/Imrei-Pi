@@ -53,6 +53,8 @@ jobs:
       - name: Android 4.4 emulator
         continue-on-error: true
         timeout-minutes: 45
+        env:
+          SMOKE: ${{ github.event_name == 'workflow_dispatch' && 'short' || 'full' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 19

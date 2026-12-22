@@ -38,6 +38,55 @@ screen() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1
   $A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -o 'text="[^"]\+"' | head -12 | tr '\n' ' '; echo; }
 key() { $A shell input keyevent "$1"; sleep "${2:-1}"; }
 step() { echo "== $1"; }
+PREFS=/data/data/com.siduri.app/shared_prefs/settings.xml
+texts() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; $A shell cat /data/local/tmp/u.xml | tr -d '\r' > "$OUT/u.xml"
+  python3 -W ignore tools/device/look.py texts "$OUT/u.xml"; }
+look() { shot "$1"; $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; $A shell cat /data/local/tmp/u.xml | tr -d '\r' > "$OUT/u.xml"
+  python3 -W ignore tools/device/look.py "$2" "$OUT/u.xml" "$OUT/$1.png" "$3"; }
+# tap a view by its text or description, found with uiautomator
+tapby() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1
+  local b; b=$($A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" | grep -o 'bounds="[^"]*"' | head -1 | tr -dc '0-9,[]' | tr '[],' '   ')
+  set -- $b; [ $# -ge 4 ] && { $A shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); echo "  tapped $*"; } || echo "  not found"; sleep 3; }
+# settings and three prayers of the user, put in as root
+# starts the app with exactly these settings, given as name=value (a number, true/false, or words)
+setp() { local kv k v x="<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>"
+  for kv in nusach=ashkenaz teamim=all resume=false "$@"; do k=${kv%%=*}; v=${kv#*=}
+    case "$v" in true|false) x="$x<boolean name=\"$k\" value=\"$v\" />";; *[!0-9]*) x="$x<string name=\"$k\">$v</string>";; *) x="$x<int name=\"$k\" value=\"$v\" />";; esac; done
+  echo "$x</map>" > "$OUT/settings.xml"; $A shell am force-stop com.siduri.app; $A shell rm -f $PREFS.bak; $A push "$OUT/settings.xml" $PREFS >/dev/null 2>&1; $A shell chmod 666 $PREFS
+  $A shell am start -n com.siduri.app/.MainActivity >/dev/null 2>&1; sleep 5; key 19; }  # a key ends the touch mode of the taps
+# opens a row of the page by its words: down until it is seen, then a tap
+find() { local i; for i in 1 2 3 4 5 6 7 8 9; do tapby "$1" | grep -q tapped && { echo "  opened $1"; return; }; for j in 1 2 3 4 5; do $A shell input keyevent 20; done; done; echo "  no $1"; }
+T0=$(date +%s)
+$A root >/dev/null 2>&1; sleep 3; $A wait-for-device
+$A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 8; $A shell am force-stop com.siduri.app
+step "ברכת המזון starts with its words"; setp; key 12 4; texts | head -6
+step "the count of the Omer inside maariv (the 8th night, 29 April 2027), then the emulator's own date again"
+NOW=$($A shell date +%Y%m%d.%H%M%S | tr -d '\r')
+$A shell date -s 20270429.183000; setp; key 10 4
+for i in $(seq 1 30); do key 13 1; texts > "$OUT/t.txt"; grep -q "  ספירת העומר\|\* ספירת העומר" "$OUT/t.txt" && break; done; echo "  section $i"
+for i in $(seq 1 12); do texts > "$OUT/t.txt"; grep -q "היום שמונה" "$OUT/t.txt" && break; key 15 1; done; echo "  page $i"; cat "$OUT/t.txt"
+$A shell date -s "$NOW"
+step "a widget on the home screen, in each color"
+home() { $A shell am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null; sleep "${1:-3}"; }
+home; tapby Apps; tapby WIDGETS; tapby Widgets
+B=""; for i in 1 2 3 4 5 6 7 8; do $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1
+  B=$($A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep 'text="תפילה עכשיו"' | grep -o 'bounds="[^"]*"' | head -1 | tr -dc '0-9,[]' | tr '[],' '   ')
+  [ -n "$B" ] && break; $A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -o 'text="[^"]\+"' | tr '\n' ' '; echo; $A shell input swipe 280 250 30 250 300; sleep 2; done
+echo "  found at: $B"
+if [ -n "$B" ]; then set -- $B; X=$(( ($1+$3)/2 )); Y=$(( $2-60 ))
+  # a long press, then a drag to the middle of the screen
+  { echo "type= raw events"; echo "count= 1"; echo "speed= 1.0"; echo "start data >>"
+    p() { echo "DispatchPointer(0,0,$1,$2,$3,1.0,1.0,0,1.0,1.0,0,0)"; echo "UserWait($4)"; }
+    p 0 $X $Y 1800; p 2 $((X+4)) $((Y+4)) 400; p 2 160 220 400; p 2 160 230 900; p 2 160 232 900; p 1 160 232 300; } > "$OUT/drag.txt"
+  $A push "$OUT/drag.txt" /data/local/tmp/drag.txt >/dev/null 2>&1; $A shell monkey -f /data/local/tmp/drag.txt 1 2>&1 | tail -2; sleep 4; fi
+for w in dark clear light theme; do setp widgetLook=$w style=yam mode=light; key 82 1; key 4 2; home 4; echo "  $w:"; look "70-widget-$w" widget ""; done
+echo "  changed in the settings, with the widget there:"; setp widgetLook=dark; key 82 2; key 23 3; find "גוון הווידג'טים"; tapby "בהיר"; sleep 2; home 4; look 71-widget-changed widget ""
+crashes() { echo "== crashes: $($A logcat -d | grep -c 'FATAL EXCEPTION')"; $A logcat -d -v time | grep -A20 "FATAL EXCEPTION" | head -80; }
+# "short" (a build started by hand): the rest was checked by the push of the same code
+if [ "${SMOKE:-full}" = short ]; then
+  setp; key 8 4; key 15 2; texts | head -5; key 4 2; key 82 2; key 23 3; find "אודות"; texts; crashes; echo "== elapsed $(( $(date +%s) - T0 ))s"; exit 0
+fi
+$A shell am force-stop com.siduri.app; $A shell rm -f $PREFS
 step launch; T0=$(date +%s)
 $A shell am start -n com.siduri.app/.MainActivity
 sleep 12; echo "alive: $(alive)"; mem; shot 1-home; screen
@@ -70,7 +119,6 @@ sleep 5; key 13 2; key 15 2; shot 22-tikkun; screen; key 4 3
 step "שמירת ערנות: on, after one minute, with te'amim in every verse; auto scroll at speed 1 runs all the while"
 $A shell am force-stop com.siduri.app
 $A root >/dev/null 2>&1; sleep 4; $A wait-for-device
-PREFS=/data/data/com.siduri.app/shared_prefs/settings.xml
 $A shell cat $PREFS | tr -d '\r' | sed -e '/"alert\|"teamim"\|"scrollSpeed"\|"nusach"/d' -e 's#</map>#<boolean name="alert" value="true" /><int name="alertMinutes" value="1" /><int name="alertSeconds" value="4" /><string name="teamim">all</string><string name="nusach">ashkenaz</string><int name="scrollSpeed" value="1" /></map>#' > "$OUT/settings.xml"
 grep -c alertMinutes "$OUT/settings.xml"
 $A push "$OUT/settings.xml" $PREFS >/dev/null 2>&1; $A shell chmod 666 $PREFS
@@ -79,21 +127,6 @@ key 8 4; for i in $(seq 1 12); do key 13; done; shot 23-psukei-all; key 15 2; sh
 key 7 1; echo "  auto on, no key for 75 s"; sleep 75; said 6; shot 26-alert; key 7 2; key 4 2
 step "fixes list 2"
 $A shell dumpsys window | tr -d '\r' | grep -m1 -o "mCurConfiguration=.*"; date; $A shell date
-texts() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; $A shell cat /data/local/tmp/u.xml | tr -d '\r' > "$OUT/u.xml"
-  python3 -W ignore tools/device/look.py texts "$OUT/u.xml"; }
-look() { shot "$1"; $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; $A shell cat /data/local/tmp/u.xml | tr -d '\r' > "$OUT/u.xml"
-  python3 -W ignore tools/device/look.py "$2" "$OUT/u.xml" "$OUT/$1.png" "$3"; }
-# tap a view by its text or description, found with uiautomator
-tapby() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1
-  local b; b=$($A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" | grep -o 'bounds="[^"]*"' | head -1 | tr -dc '0-9,[]' | tr '[],' '   ')
-  set -- $b; [ $# -ge 4 ] && { $A shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); echo "  tapped $*"; } || echo "  not found"; sleep 3; }
-# settings and three prayers of the user, put in as root
-# starts the app with exactly these settings, given as name=value (a number, true/false, or words)
-setp() { local kv k v x="<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>"
-  for kv in nusach=ashkenaz teamim=all resume=false "$@"; do k=${kv%%=*}; v=${kv#*=}
-    case "$v" in true|false) x="$x<boolean name=\"$k\" value=\"$v\" />";; *[!0-9]*) x="$x<string name=\"$k\">$v</string>";; *) x="$x<int name=\"$k\" value=\"$v\" />";; esac; done
-  echo "$x</map>" > "$OUT/settings.xml"; $A shell am force-stop com.siduri.app; $A shell rm -f $PREFS.bak; $A push "$OUT/settings.xml" $PREFS >/dev/null 2>&1; $A shell chmod 666 $PREFS
-  $A shell am start -n com.siduri.app/.MainActivity >/dev/null 2>&1; sleep 5; key 19; }  # a key ends the touch mode of the taps
 echo '[{"id":"a1","title":"AAA","text":"one"},{"id":"b2","title":"BBB","text":"two"},{"id":"c3","title":"CCC","text":"three"}]' > "$OUT/mine.json"
 $A push "$OUT/mine.json" /data/data/com.siduri.app/files/mine.json >/dev/null 2>&1; $A shell chmod 666 /data/data/com.siduri.app/files/mine.json
 setp omerReminder=true style=night
@@ -103,8 +136,6 @@ echo "-- 2, 9: a chapter, the open button with and without the focus"; key 20; k
 key 20; key 20; key 21; look 32-chapter-focus button "פתיחה"; key 23 4; texts | head -4
 echo "-- 14: the menu key in a prayer"; key 82 2; texts | head -8; key 4 2; key 4 2; key 4 2
 echo "-- 17, 18: times of the day, left = next, right = the day before"; key 16 3; look 33-zmanim arrows ""; texts | head -30; key 21 2; texts | head -5; key 22 2; key 22 2; texts | head -5; key 4 2
-# opens a row of the page by its words: down until it is seen, then a tap
-find() { local i; for i in 1 2 3 4 5 6 7 8 9; do tapby "$1" | grep -q tapped && { echo "  opened $1"; return; }; for j in 1 2 3 4 5; do $A shell input keyevent 20; done; done; echo "  no $1"; }
 echo "-- 4, 6: more prayers, then those of the user, to read"; find "עוד תפילות וברכות"; texts | head -5; tapby "התפילות שלי"; texts; tapby BBB; texts | head -3; key 4 2; key 4 2; key 4 2
 echo "-- 14 again: a phone set to the sections only"; setp prayerMenu=sections; key 10 4; key 82 2; texts | head -5; key 4 1; key 4 2
 echo "-- 7: the settings: manage them, and put CCC first"; setp omerReminder=true; key 82 2; key 23 3; find "ניהול התפילות שלי"; texts; tapby "3. CCC"; texts; tapby "שינוי המקום ברשימה"; texts; tapby "ראשונה ברשימה"; texts | head -6; key 4 2
@@ -136,12 +167,6 @@ setp; key 9 4; seek "ראובן"
 shot 63-sick
 setp sickOn=false; key 9 4; seek "ראובן"
 $A shell rm -f $SICK
-echo "-- ברכת המזון starts with its words"; key 4 1; key 4 1; key 12 4; texts | head -6; key 4 2
-echo "-- the count of the Omer inside maariv (the 8th night, 29 April 2027), then the emulator's own date again"
-NOW=$($A shell date +%Y%m%d.%H%M%S | tr -d '\r')
-$A shell date -s 20270429.183000; setp; key 10 4
-for i in $(seq 1 20); do texts > "$OUT/t.txt"; grep -q "היום שמונה" "$OUT/t.txt" && { echo "  page $i"; grep -B2 -A2 "היום שמונה" "$OUT/t.txt"; break; }; key 15 1; done
-$A shell date -s "$NOW"; $A shell date
 echo "-- justified lines, without and with te'amim, beside the usual ones"
 for j in false true; do for te in none all; do setp justify=$j teamim=$te; key 8 4; for i in 1 2 3 4 5 6 7 8 9 10; do key 13 0; done; sleep 2; look "64-justify-$j-$te" edges ""; done; done
 echo "  scrolling justified text:"; $A logcat -c; for i in $(seq 1 12); do key 15 0; done; sleep 2; $A logcat -d | grep -c "Skipped"; $A logcat -d | grep "Skipped" | tail -3
@@ -159,21 +184,6 @@ tapby OK; tapby Apps; tapby OK
 for i in 1 2 3 4; do $A shell input swipe 400 500 60 500 300; sleep 2; done
 shot 14-apps; screen
 echo "launcher alive: $($A shell ps | grep -c launcher)"
-step "a widget on the home screen, in each color"
-home() { $A shell am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null; sleep "${1:-3}"; }
-home; tapby Apps; tapby WIDGETS; tapby Widgets
-B=""; for i in 1 2 3 4 5 6 7 8; do $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1
-  B=$($A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep 'text="תפילה עכשיו"' | grep -o 'bounds="[^"]*"' | head -1 | tr -dc '0-9,[]' | tr '[],' '   ')
-  [ -n "$B" ] && break; $A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -o 'text="[^"]\+"' | tr '\n' ' '; echo; $A shell input swipe 280 250 30 250 300; sleep 2; done
-echo "  found at: $B"
-if [ -n "$B" ]; then set -- $B; X=$(( ($1+$3)/2 )); Y=$(( $4+40 ))
-  # a long press, then a drag to the middle of the screen
-  { echo "type= raw events"; echo "count= 1"; echo "speed= 1.0"; echo "start data >>"
-    p() { echo "DispatchPointer(0,0,$1,$2,$3,1.0,1.0,0,1.0,1.0,0,0)"; echo "UserWait($4)"; }
-    p 0 $X $Y 1800; p 2 $((X+4)) $((Y+4)) 400; p 2 160 220 400; p 2 160 230 900; p 2 160 232 900; p 1 160 232 300; } > "$OUT/drag.txt"
-  $A push "$OUT/drag.txt" /data/local/tmp/drag.txt >/dev/null 2>&1; $A shell monkey -f /data/local/tmp/drag.txt 1 2>&1 | tail -2; sleep 4; fi
-for w in dark clear light theme; do setp widgetLook=$w style=yam mode=light; key 82 1; key 4 2; home 4; echo "  $w:"; look "70-widget-$w" widget ""; done
-echo "  changed in the settings, with the widget there:"; setp widgetLook=dark; key 82 2; key 23 3; find "גוון הווידג'טים"; tapby "בהיר"; sleep 2; home 4; look 71-widget-changed widget ""
 $A logcat -d -v time | grep -E -A12 "FATAL EXCEPTION.*|Process: com.android.launcher" | grep -v siduri | head -40
 step "stacks"; stacks
 echo "== elapsed $(( $(date +%s) - T0 ))s"
