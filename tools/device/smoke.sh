@@ -68,7 +68,7 @@ for i in $(seq 1 12); do texts > "$OUT/t.txt"; grep -q "היום שמונה" "$O
 $A shell date -s "$NOW"
 step "a widget on the home screen, in each color"
 home() { $A shell am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null; sleep "${1:-3}"; }
-home; tapby Apps; tapby WIDGETS; tapby Widgets
+home; tapby OK; tapby Apps; tapby OK; tapby Widgets
 B=""; for i in 1 2 3 4 5 6 7 8; do $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1
   B=$($A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep 'text="תפילה עכשיו"' | grep -o 'bounds="[^"]*"' | head -1 | tr -dc '0-9,[]' | tr '[],' '   ')
   [ -n "$B" ] && break; $A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -o 'text="[^"]\+"' | tr '\n' ' '; echo; $A shell input swipe 280 250 30 250 300; sleep 2; done
@@ -78,7 +78,12 @@ if [ -n "$B" ]; then set -- $B; X=$(( ($1+$3)/2 )); Y=$(( $2-60 ))
   { echo "type= raw events"; echo "count= 1"; echo "speed= 1.0"; echo "start data >>"
     p() { echo "DispatchPointer(0,0,$1,$2,$3,1.0,1.0,0,1.0,1.0,0,0)"; echo "UserWait($4)"; }
     p 0 $X $Y 1800; p 2 $((X+4)) $((Y+4)) 400; p 2 160 220 400; p 2 160 230 900; p 2 160 232 900; p 1 160 232 300; } > "$OUT/drag.txt"
-  $A push "$OUT/drag.txt" /data/local/tmp/drag.txt >/dev/null 2>&1; $A shell monkey -f /data/local/tmp/drag.txt 1 2>&1 | tail -2; sleep 4; fi
+  $A push "$OUT/drag.txt" /data/local/tmp/drag.txt >/dev/null 2>&1; $A shell monkey -f /data/local/tmp/drag.txt 1 2>&1 | tail -2; sleep 4
+  home; look 70-widget-first widget ""; screen
+  # if it is not there: a long press alone, which drops it where it is
+  if ! grep -q "com.siduri.app:id/widget_root" "$OUT/u.xml"; then tapby Apps; tapby Widgets; $A shell input swipe $X $Y $((X+6)) $((Y-6)) 2500; sleep 4; screen; home; look 70-widget-second widget ""; screen; fi
+fi
+$A logcat -d -v time | grep -i "AppWidgetHostView\|Error inflating\|RemoteViews" | head -10
 for w in dark clear light theme; do setp widgetLook=$w style=yam mode=light; key 82 1; key 4 2; home 4; echo "  $w:"; look "70-widget-$w" widget ""; done
 echo "  changed in the settings, with the widget there:"; setp widgetLook=dark; key 82 2; key 23 3; find "גוון הווידג'טים"; tapby "בהיר"; sleep 2; home 4; look 71-widget-changed widget ""
 crashes() { echo "== crashes: $($A logcat -d | grep -c 'FATAL EXCEPTION')"; $A logcat -d -v time | grep -A20 "FATAL EXCEPTION" | head -80; }
