@@ -211,7 +211,7 @@ class AboutPage(act: MainActivity) : ListPage(act, "אודות") {
             "תהילים" to "תנ\"ך עם טעמי המקרא, דרך Sefaria, נחלת הכלל.\ntanach.us",
             "טעמי המקרא" to "בפסוקי התפילות: \"מקרא על פי המסורה\", ויקיטקסט, דרך Sefaria, ברישיון CC BY-SA. נבחרו רק הפסוקים שבתפילה.",
             "לוח השנה והזמנים" to "לוח השנה העברי, בזמן הבנייה, ברישיון GPLv2: hebcal.\nזמני היום, ברישיון LGPL 2.1: KosherJava Zmanim.",
-            "גופנים ברישיון SIL OFL 1.1" to "David Libre: Ismar David, Meir Sadan…\nFrank Ruhl Libre: Yanek Iontef\nNoto Serif Hebrew: Monotype\nNoto Rashi Hebrew: Borys Kosmynka\nEzra SIL: SIL International\nMiriam Libre: Michal Sahar\nArimo: Steve Matteson\nAlef: HaGilda, Mushon Zer-Aviv\nHeebo: Oded Ezer\nAssistant: Ben Nathan, Paul Hunt\nRubik: Hubert and Fischer",
+            "גופנים ברישיון SIL OFL 1.1" to "David Libre: Ismar David, Meir Sadan and others\nFrank Ruhl Libre: Yanek Iontef\nNoto Serif Hebrew: Monotype\nNoto Rashi Hebrew: Borys Kosmynka\nEzra SIL: SIL International\nMiriam Libre: Michal Sahar\nArimo: Steve Matteson\nAlef: HaGilda, Mushon Zer-Aviv\nHeebo: Oded Ezer\nAssistant: Ben Nathan, Paul Hunt\nRubik: Hubert and Fischer",
             "גופנים ברישיון GPL 2 עם חריגת גופנים" to "הדסים, שופר וכתר. מאת Yoram Gnat, פרויקט Culmus.",
         )
     }
