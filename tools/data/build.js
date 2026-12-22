@@ -1,5 +1,6 @@
 // Builds the app's data from the Siduron plugin for Otzaria (Y-PLONI/siduron_plugin):
 //   out/texts/<kind>/<nusach>/<id>.txt  prayer texts, one segment a line (see Corpus.kt)
+//   out/verses.txt                       the verses in them, with te'amim (see Teamim.kt)
 //   out/omer.json                        the Omer corpus (templates, used by Assembler.kt)
 //   out/extras.txt                       the list of extra prayers (id, title, category, nusachim)
 //   out/flags.bin                        the day flags of every date in range (Calendar.kt)
@@ -26,6 +27,7 @@ for (const f of ['js/calendar.js', 'js/assembler.js', 'js/render.js', 'js/servic
   }
 })('data/chunks');
 load('data/catalog.js');
+require('./breaks.js').addBreaks(chunks);
 // the globals the plugin's loader would fill
 const put = (glob, key, v) => { const g = ctx[glob] || (ctx[glob] = {}); g[key] = v; };
 for (const [k, v] of Object.entries(chunks)) {
@@ -46,18 +48,52 @@ function mkdir(p) { fs.mkdirSync(p, { recursive: true }); }
 mkdir(OUT); mkdir(GOLD);
 
 // ---------- texts ----------
+const T = require('./teamim/teamim.js');
+const VERSES = T.load(path.join(__dirname, 'teamim/tanakh.txt'));
+const refsIn = f => new Set(fs.readFileSync(path.join(__dirname, f), 'utf8').split('\n').filter(l => l && l[0] !== '#'));
+const SIDDUR_EDOT = refsIn('teamim/siddur-edot.txt');
+const SHEMA = /^(דברים\|6\|[4-9]|דברים\|11\|(1[3-9]|2[01])|במדבר\|15\|(3[7-9]|4[01]))$/;
+// read from a scroll or a book with te'amim, in every nusach
+const READING = /^(קריאת התורה|סדר קריאת התורה|הפטרה|מגילת|תיקון רחל|תיקון לאה)/;
+const plainHeb = t => t.replace(/[\u0591-\u05BD\u05BF-\u05C7]/g, '').trim();
+const nVerses = [0, 0];
+/**
+ * Where a segment has verses, for the app to show them with te'amim (Teamim.kt):
+ * "<from>,<to>,<verse>[,<from in the verse>,<to in the verse>]" for each, separated by ";",
+ * where <verse> is a line of verses.txt; "*" before those that are shown also in the usual mode:
+ * קריאת שמע, Torah and haftara readings, the megillot and תיקון חצות, and in עדות המזרח every
+ * passage that Otzaria's siddur has with te'amim.
+ */
+function teamimOf(key, header, s) {
+  if (s.kind === 'header' || s.kind === 'instruction') return '';
+  const text = String(s.text || '').replace(/\r\n/g, '\n');
+  const ps = T.patches(VERSES, text);
+  if (!ps.length) return '';
+  let usual = p => SHEMA.test(p.verse.ref);
+  if (READING.test(plainHeb(header)) || /^extras\/(megillat|tikkun_chatzot)/.test(key)) usual = () => true;
+  else if (/(^|\/)edot_mizrach(\/|$)/.test(key) && ps.filter(p => SIDDUR_EDOT.has(p.verse.ref)).length * 2 >= ps.length) usual = () => true;
+  nVerses[0] += ps.length;
+  nVerses[1] += ps.filter(usual).length;
+  return ps.map(p => (usual(p) ? '*' : '') + [p.from, p.to, p.verse.id]
+    .concat(p.vf > 0 || p.vt < p.verse.text.length ? [p.vf, p.vt] : []).join(',')).join(';');
+}
 const KIND = { header: 'h', instruction: 'i', special: 's', winter: 'w', summer: 'u', text: 't' };
 const LS = '\u2028';
 let nSegs = 0;
 function writeSegs(file, segs) {
+  const key = path.relative(path.join(OUT, 'texts'), file).replace(/\.txt$/, '');
+  let header = '';
   const lines = segs.map(s => {
+    if (s.kind === 'header') header = String(s.text);
     const k = KIND[s.kind];
     if (!k) throw new Error('unknown kind ' + s.kind + ' in ' + file);
     const t = String(s.text == null ? '' : s.text);
     if (t.includes(LS) || t.includes('\t')) throw new Error('separator inside text in ' + file);
     for (const c of s.cond || []) if (!/^[A-Za-z0-9_]+$/.test(c)) throw new Error('bad tag ' + c);
     nSegs++;
-    return k + (s.cond || []).join(',') + '\t' + t.replace(/\r?\n/g, LS);
+    const enc = x => x.replace(/\r?\n/g, LS);
+    const marks = teamimOf(key, header, s);
+    return k + (s.cond || []).join(',') + '\t' + enc(t) + (marks ? '\t' + marks : '');
   });
   mkdir(path.dirname(file));
   fs.writeFileSync(file, lines.join('\n') + '\n');
@@ -86,6 +122,7 @@ for (const [k, v] of Object.entries(chunks)) {
     writeSegs(path.join(OUT, 'texts', 'omer', nusach, d + '.txt'), out);
   }
 }
+fs.writeFileSync(path.join(OUT, 'verses.txt'), VERSES.verses.map(v => v.text).join('\n') + '\n');
 const items = ctx.SIDURON_CATALOG.extras.items;
 fs.writeFileSync(path.join(OUT, 'extras.txt'),
   items.map(it => [it.id, it.title, it.category, it.nusachim.join(',')].join('\t')).join('\n') + '\n');
@@ -241,4 +278,4 @@ fs.writeFileSync(path.join(GOLD, 'flags.txt'), fl.join('\n') + '\n');
   fs.writeFileSync(path.join(GOLD, 'divine.txt'), rows.join('\n') + '\n');
 }
 console.log(`data: ${Object.keys(chunks).length} chunks, ${nSegs} segments, ${DAYS} days, ${names.length} flags, ${sets.length} sets, ` +
-  `${exceptions.length} exceptions, ${index.length} golden views`);
+  `${exceptions.length} exceptions, ${index.length} golden views, ${nVerses[0]} places of verses (${nVerses[1]} with te'amim in the usual mode)`);

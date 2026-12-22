@@ -23,6 +23,10 @@ abstract class Page(val act: MainActivity) {
     open fun onHidden() {}
     open fun onPause() {}
     open fun onResume() {}
+    /** Any key, touch or trackball, before it is handled. */
+    open fun onUser() {}
+    /** The window is in front (true), or a dialog, the notifications or another window covers it. */
+    open fun onWindowFocus(on: Boolean) {}
 
     fun back() = act.pop()
 }

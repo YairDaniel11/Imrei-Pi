@@ -64,16 +64,18 @@ jobs:
           name: device-out
           path: device-out/
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || github.ref_name == 'main'
         # the account's artifact storage can fill up; that must not fail the build
         continue-on-error: true
         with:
           retention-days: 5
           name: imrei-pi-apk
           path: app/build/outputs/apk/release/app-release.apk
-      # Branches other than main: a private draft release with the APK (visible only to the
-      # repository's owner), replaced on every push. Nothing is published.
+      # Only when started by hand ("Run workflow") on a branch other than main: a private draft
+      # release with the APK, visible only to the repository's owner. A push builds and tests
+      # and gives out no version. Nothing is published.
       - name: Private draft release
-        if: github.event_name != 'pull_request' && github.ref_name != 'main'
+        if: github.event_name == 'workflow_dispatch' && github.ref_name != 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

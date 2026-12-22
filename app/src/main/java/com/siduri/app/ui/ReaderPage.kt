@@ -23,6 +23,8 @@ import com.siduri.app.MainActivity
 import com.siduri.app.Siddur
 import com.siduri.app.Today
 import com.siduri.app.engine.Item
+import com.siduri.app.engine.Teamim
+import com.siduri.app.prayer.AlertClock
 import kotlin.concurrent.thread
 
 /**
@@ -53,6 +55,10 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     /** Where the list was when the page is built again (new settings): first position and its top. */
     private var keep: Pair<Int, Int>? = null
 
+    /** The settings [opened] was made with: first those that change the text, then its writing. */
+    private var contentKey: Pair<String, String>? = null
+    private fun content() = "${p.nusach} ${p.female} ${p.withMinyan} ${p.purimDate} ${p.cityId}" to "${p.divineName} ${p.teamim}"
+
     private val dayKey: String = act.day().let { (if (id == Siddur.MAARIV) it.night else it.day).toString() }
 
     // ---------- building ----------
@@ -64,6 +70,11 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         speed = p.scrollSpeed
         special = null
         lastSection = -1
+        // another setting changed what is said or how it is written: made again
+        if (opened != null && contentKey != content()) {
+            if (contentKey?.first != content().first) { keep = null; restored = true }
+            opened = null
+        }
         val frame = ui.vertical().apply { setBackgroundColor(t.readerBg) }
         val bar = ui.horizontal().apply {
             setBackgroundColor(t.surface)
@@ -115,6 +126,8 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     private fun load() {
         if (loading) return
         loading = true
+        val made = content()
+        contentKey = made
         titleView.text = "טוען…"
         val started = System.currentTimeMillis()
         thread(name = "open") {
@@ -231,6 +244,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
 
     private inner class Adapter(val items: List<Item>) : BaseAdapter() {
         private val texts = arrayOfNulls<CharSequence>(items.size)
+        private val accents = arrayOfNulls<Boolean>(items.size)
         override fun getCount() = items.size
         override fun getItem(i: Int) = items[i]
         override fun getItemId(i: Int) = i.toLong()
@@ -248,15 +262,19 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
             val it = items[i]
             val text = texts[i] ?: it.text.let { s -> if (s.indexOf('<') >= 0 || s.indexOf('&') >= 0) Html.fromHtml(s.replace("\n", "<br>")) else s }
                 .also { t -> texts[i] = t }
-            style(tv, it.type)
+            val te = accents[i] ?: Teamim.has(text).also { h -> accents[i] = h }
+            style(tv, it.type, te)
+            // a space before another passage, so that two of them do not read as one
+            val gap = when (it.gap) { Item.PARAGRAPH -> 0.75f; Item.SMALL_GAP -> 0.2f; else -> 0f }
+            if (gap > 0f) tv.setPadding(tv.paddingLeft, tv.paddingTop + (gap * tv.textSize).toInt(), tv.paddingRight, tv.paddingBottom)
             tv.text = text
             return tv
         }
     }
 
-    private fun style(tv: TextView, type: Char) {
+    private fun style(tv: TextView, type: Char, teamim: Boolean) {
         val t = ui.t
-        val f = Fonts.get(act, p.font)
+        val f = if (teamim) Fonts.teamim(act, p.font) else Fonts.get(act, p.font)
         val base = size.toFloat()
         tv.setLineSpacing(0f, p.lineSpacing / 10f)
         tv.background = null
@@ -355,7 +373,8 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
 
     private val tick = object : Runnable {
         override fun run() {
-            if (!auto) return
+            // only while the prayer is seen: a menu, the notifications or another app over it stop it
+            if (!auto || !act.inFront || act.top() !== this@ReaderPage) return
             if (!list.canScrollVertically(1)) { stopAuto(); return }
             // speed 1..10: about 10 to 100 dp a second
             list.scrollListBy(ui.dp(speed).coerceAtLeast(1))
@@ -368,13 +387,64 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         auto = true
         act.keepScreenOn(true)
         ui.toast("גלילה אוטומטית, מהירות $speed. ▲▼ משנים, 0 עוצר")
-        main.postDelayed(tick, 100)
+        runAuto()
+    }
+
+    /** Goes on scrolling, if it is on and the prayer is in front. */
+    private fun runAuto() {
+        main.removeCallbacks(tick)
+        if (auto) main.postDelayed(tick, 100)
     }
 
     private fun stopAuto() {
         if (!auto) return
         auto = false
         main.removeCallbacks(tick)
+        android.util.Log.i("siduri", "[siduri] auto scroll off at ${topPos()}")
+    }
+
+    // ---------- שמירת ערנות ----------
+
+    private var clock: AlertClock? = null
+    private val buzzer by lazy { Buzzer(act) }
+
+    /**
+     * Counts from the last key or touch, not from the last movement: the automatic scrolling
+     * moves the text by itself, also when the one who prays has dozed off.
+     */
+    private val watch = object : Runnable {
+        override fun run() {
+            val c = clock ?: return
+            val now = android.os.SystemClock.elapsedRealtime()
+            // a menu or another window over the prayer: nothing is counted
+            if (!act.inFront) c.poke(now)
+            when (c.step(now)) {
+                AlertClock.Cmd.START -> { android.util.Log.i("siduri", "[siduri] alert, auto=$auto"); buzzer.start() }
+                AlertClock.Cmd.STOP -> { android.util.Log.i("siduri", "[siduri] alert ends"); buzzer.stop() }
+                AlertClock.Cmd.NONE -> {}
+            }
+            main.postDelayed(this, 500)
+        }
+    }
+
+    private fun startWatch() {
+        stopWatch()
+        if (!p.alert) return
+        clock = AlertClock(p.alertMinutes * 60_000L, p.alertSeconds * 1000L, android.os.SystemClock.elapsedRealtime())
+        main.postDelayed(watch, 500)
+    }
+
+    private fun stopWatch() {
+        main.removeCallbacks(watch)
+        if (clock != null) buzzer.stop()
+        clock = null
+    }
+
+    override fun onUser() { clock?.poke(android.os.SystemClock.elapsedRealtime()) }
+
+    override fun onWindowFocus(on: Boolean) {
+        if (auto) android.util.Log.i("siduri", "[siduri] auto scroll ${if (on) "goes on" else "waits"} at ${topPos()}")
+        if (on) runAuto() else main.removeCallbacks(tick)
     }
 
     private fun speed(d: Int) {
@@ -427,6 +497,11 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         val items = listOf(
             "קטעים" to { sections() },
             (if (auto) "עצירת הגלילה" else "גלילה אוטומטית") to { if (auto) stopAuto() else startAuto() },
+            (if (p.alert) "כיבוי שמירת הערנות" else "שמירת ערנות (רטט)") to {
+                val on = !p.alert
+                p.alert = on
+                ui.toast(if (on) "רטט אחרי ${p.alertMinutes} דקות בלי לחיצה" else "שמירת הערנות כבויה")
+            },
             "הגדלת האותיות (#)" to { setSize(size + 2) },
             "הקטנת האותיות (*)" to { setSize(size - 2) },
             "גופן" to {
@@ -504,9 +579,10 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     /** Size and speed changed with keys are kept quietly (a setting's change would build every page again). */
     private fun saveReading() { p.saveReading(size, speed) }
 
-    override fun onShown() { act.keepScreenOn(true) }
-    override fun onHidden() { stopAuto(); savePosition(); saveReading(); act.keepScreenOn(false) }
-    override fun onPause() { stopAuto(); savePosition(); saveReading() }
+    override fun onShown() { act.keepScreenOn(true); startWatch() }
+    override fun onHidden() { stopAuto(); stopWatch(); savePosition(); saveReading(); act.keepScreenOn(false) }
+    override fun onPause() { stopAuto(); stopWatch(); savePosition(); saveReading() }
+    override fun onResume() { startWatch() }
 }
 
 /** A thin bar: how far into the prayer the screen is. */

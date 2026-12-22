@@ -5,6 +5,7 @@ import com.siduri.app.data.Prefs
 import com.siduri.app.Day
 import com.siduri.app.engine.Item
 import com.siduri.app.engine.Rendered
+import com.siduri.app.engine.Teamim
 import com.siduri.app.zmanim.ZmanimCalc
 import org.json.JSONArray
 import com.siduri.app.util.LocalDate
@@ -64,7 +65,7 @@ object Tehillim {
     }
 
     /** Verses as prayer lines, with a header for each chapter (and for each letter of קי״ט). */
-    fun render(ctx: Context, segs: List<Seg>): Rendered {
+    fun render(ctx: Context, segs: List<Seg>, teamim: Boolean = true): Rendered {
         val t = text(ctx)
         val items = ArrayList<Item>()
         val nav = ArrayList<Int>()
@@ -75,7 +76,7 @@ object Tehillim {
             items.add(Item(Item.HEADER, listOf("פרק ${hebNum(seg.ch)}")))
             for (v in seg.from..to) {
                 if (seg.ch == 119 && (v - 1) % 8 == 0) { nav.add(items.size); items.add(Item(Item.INSTRUCTION, listOf("אות ${LETTERS[(v - 1) / 8]}"))) }
-                items.add(Item(Item.PRAYER, listOf("(${hebNum(v)}) " + verses[v - 1])))
+                items.add(Item(Item.PRAYER, listOf("(${hebNum(v)}) " + verses[v - 1].let { if (teamim) it else Teamim.strip(it) })))
             }
         }
         return Rendered(items, nav)
@@ -86,14 +87,15 @@ object Tehillim {
     /** teh:today, teh:all, teh:book:<1-5>, teh:ch:<n> (one chapter). */
     fun open(ctx: Context, p: Prefs, day: Day, id: String): Pair<String, Rendered>? {
         val parts = id.split(':')
+        val te = p.teamim != Teamim.NONE
         return when (parts.getOrNull(1)) {
-            "today" -> today(day, p.tehillimMode).let { (label, segs) -> "תהילים · $label" to render(ctx, segs) }
-            "all" -> "ספר תהילים" to render(ctx, chs(1, 150))
+            "today" -> today(day, p.tehillimMode).let { (label, segs) -> "תהילים · $label" to render(ctx, segs, te) }
+            "all" -> "ספר תהילים" to render(ctx, chs(1, 150), te)
             "book" -> parts.getOrNull(2)?.toIntOrNull()?.takeIf { it in 1..5 }?.let { b ->
-                "תהילים · ספר ${BOOK_NAMES[b - 1]}" to render(ctx, BOOKS[b - 1])
+                "תהילים · ספר ${BOOK_NAMES[b - 1]}" to render(ctx, BOOKS[b - 1], te)
             }
             "ch" -> parts.getOrNull(2)?.toIntOrNull()?.takeIf { it in 1..150 }?.let { n ->
-                "תהילים · פרק ${hebNum(n)}" to render(ctx, listOf(Seg(n)))
+                "תהילים · פרק ${hebNum(n)}" to render(ctx, listOf(Seg(n)), te)
             }
             else -> null
         }

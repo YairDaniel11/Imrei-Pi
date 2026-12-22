@@ -43,7 +43,15 @@ class GoldenTest {
         assertTrue("flags differ:\n" + bad.joinToString("\n"), bad.isEmpty())
     }
 
-    private fun canon(r: Rendered?): List<String> = r?.items?.map { it.type + " " + it.lines.joinToString("\u2028") } ?: emptyList()
+    /** One line for each segment, as the plugin has it: the paragraphs of one segment together. */
+    private fun canon(r: Rendered?): List<String> {
+        val out = ArrayList<String>()
+        for (it in r?.items ?: emptyList()) {
+            val l = it.lines.joinToString("\u2028")
+            if (it.cont) out[out.size - 1] = out.last() + "\u2028" + l else out.add(it.type + " " + l)
+        }
+        return out
+    }
 
     private fun sha1(lines: List<String>): String =
         MessageDigest.getInstance("SHA-1").digest(lines.joinToString("\n").toByteArray(Charsets.UTF_8))

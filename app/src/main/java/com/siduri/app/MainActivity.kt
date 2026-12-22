@@ -58,12 +58,24 @@ class MainActivity : Activity() {
 
     override fun onDestroy() { prefs.removeListener(onPrefs); super.onDestroy() }
 
-    override fun onPause() { top()?.onPause(); Widgets.updateAllLater(this); super.onPause() }
+    override fun onPause() { inFront = false; top()?.onPause(); Widgets.updateAllLater(this); super.onPause() }
 
     override fun onResume() {
         super.onResume()
+        inFront = hasWindowFocus()
         refreshTheme()
         top()?.onResume()
+    }
+
+    /** In front of the user: resumed, and no other window over it. */
+    var inFront = false; private set
+
+    override fun onUserInteraction() { super.onUserInteraction(); top()?.onUser() }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        inFront = hasFocus
+        top()?.onWindowFocus(hasFocus)
     }
 
     // ---------- theme ----------

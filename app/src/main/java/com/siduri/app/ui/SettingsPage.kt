@@ -4,6 +4,7 @@ import android.widget.LinearLayout
 import com.siduri.app.MainActivity
 import com.siduri.app.Reminders
 import com.siduri.app.engine.DivineName
+import com.siduri.app.engine.Teamim
 import com.siduri.app.zmanim.Place
 
 class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
@@ -26,11 +27,18 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
         c.addView(ui.header("תפילה"))
         add(ui.choiceRow("נוסח", NUSACHIM, p.nusach) { p.nusach = it })
         add(ui.choiceRow("שם ה׳", DivineName.CHOICES, p.divineName) { p.divineName = it })
+        add(ui.choiceRow("טעמי המקרא", Teamim.CHOICES, p.teamim, "מקובלים: קריאת שמע, תיקון חצות וקריאות. בעדות המזרח גם שאר הפסוקים, כמו בסידור") { p.teamim = it })
         add(ui.switchRow("תפילה במניין", p.withMinyan, "כבוי: בלי קדיש, קדושה וחזרת הש״ץ") { p.withMinyan = it })
         add(ui.switchRow("נוסח לאישה", p.female) { p.female = it })
         add(ui.choiceRow("פורים", PURIM, p.purimDate) { p.purimDate = it })
         add(ui.switchRow("המשך מהמקום שעצרתי", p.resume, "כל תפילה נפתחת איפה שהפסקת באותו יום") { p.resume = it })
         add(ui.switchRow("מסך דולק בזמן תפילה", p.keepScreenOn) { p.keepScreenOn = it })
+
+        add(ui.switchRow("שמירת ערנות", p.alert, "רטט בתפילה כשלא לחצת ולא נגעת זמן מה, גם בזמן גלילה אוטומטית") { p.alert = it })
+        if (p.alert) {
+            add(ui.stepperRow("רטט אחרי (דקות)", p.alertMinutes.toString(), "בלי לחיצה ובלי נגיעה", { p.alertMinutes = p.alertMinutes - 1 }, { p.alertMinutes = p.alertMinutes + 1 }))
+            add(ui.stepperRow("משך הרטט (שניות)", p.alertSeconds.toString(), "כל מקש או נגיעה עוצרים אותו", { p.alertSeconds = p.alertSeconds - 1 }, { p.alertSeconds = p.alertSeconds + 1 }))
+        }
 
         c.addView(ui.header("מקשים ומגע"))
         add(ui.choiceRow("מקשי עוצמת הקול", VOLUME, if (p.volumeKeys == "scroll") "speed" else p.volumeKeys) { p.volumeKeys = it })

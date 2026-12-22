@@ -40,6 +40,9 @@ class Prefs private constructor(ctx: Context) {
     var purimDate: String get() = str("purimDate", "fourteenth"); set(v) = setStr("purimDate", v)
     var divineName: String get() = str("divineName", "yy"); set(v) = setStr("divineName", v)
 
+    /** Te'amim in the verses of the prayers: usual | all | none (engine/Teamim.kt). */
+    var teamim: String get() = str("teamim", "usual"); set(v) = setStr("teamim", v)
+
     // ---- place ----
     var cityId: String get() = str("cityId", "jerusalem"); set(v) = setStr("cityId", v)
     var gpsLat: Double get() = str("gpsLat", "31.778").toDoubleOrNull() ?: 31.778; set(v) = setStr("gpsLat", v.toString())
@@ -53,6 +56,11 @@ class Prefs private constructor(ctx: Context) {
     var tapPaging: Boolean get() = bool("tapPaging", false); set(v) = setBool("tapPaging", v)
     /** Auto scroll speed, 1 to 10. */
     var scrollSpeed: Int get() = int("scrollSpeed", 3); set(v) = setInt("scrollSpeed", v.coerceIn(1, 10))
+
+    // ---- שמירת ערנות: the phone vibrates when no key or touch came for a while in a prayer ----
+    var alert: Boolean get() = bool("alert", false); set(v) = setBool("alert", v)
+    var alertMinutes: Int get() = int("alertMinutes", 3); set(v) = setInt("alertMinutes", v.coerceIn(1, 30))
+    var alertSeconds: Int get() = int("alertSeconds", 5); set(v) = setInt("alertSeconds", v.coerceIn(1, 30))
 
     /** A line at the top of the prayer with what is special today (יעלה ויבוא, הלל …). */
     var specialLine: Boolean get() = bool("specialLine", true); set(v) = setBool("specialLine", v)

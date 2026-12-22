@@ -5,6 +5,8 @@ import java.io.InputStreamReader
 
 /** The extra prayers and brachot (ברכת המזון, תפילת הדרך …): a port of the plugin's js/extras.js. */
 class Extras(private val src: DataSource, private val lib: Library) {
+    /** Which verses are shown with te'amim ([Teamim]). */
+    @Volatile var teamim: String = Teamim.SOURCE
 
     class Entry(val id: String, val title: String, val category: String, val nusachim: List<String>)
 
@@ -31,20 +33,20 @@ class Extras(private val src: DataSource, private val lib: Library) {
         val item = item(id) ?: return null
         val segs = lib.segs("extras/$id/${nusachFor(item, nusach)}") ?: return null
         val has: (String) -> Boolean = { f.has(it) }
-        val out = ArrayList<Item>()
-        val nav = ArrayList<Int>()
+        val out = ItemList()
+        val mode = teamim
         for (s in segs) {
             if (s.kind == 'w' && !has("mashiv_haruach")) continue
             if (s.kind == 'u' && has("mashiv_haruach")) continue
             if (!condPasses(s.cond, has)) continue
             when (s.kind) {
-                'h' -> { nav.add(out.size); out.add(Item(Item.HEADER, listOf(s.text.trim()))) }
-                'i' -> out.add(Item(Item.INSTRUCTION, Text.lines(s.text)))
-                's', 'w', 'u' -> out.add(Item(Item.SPECIAL, Text.lines(s.text)))
-                else -> out.add(Item(Item.PRAYER, Text.lines(s.text)))
+                'h' -> out.header(s.text)
+                'i' -> out.add(Item.INSTRUCTION, s.text)
+                's', 'w', 'u' -> out.add(Item.SPECIAL, lib.text(s, mode))
+                else -> out.add(Item.PRAYER, lib.text(s, mode))
             }
         }
-        return Rendered(out, nav)
+        return out.rendered()
     }
 
     companion object {

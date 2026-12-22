@@ -131,6 +131,7 @@ class AboutPage(act: MainActivity) : ListPage(act, "אודות") {
         c.addView(ui.header("מקורות"))
         c.addView(ui.note("נוסחי התפילה וכללי ההוספות לפי הימים: תוסף \"סידורון\" לאוצריא (Y-PLONI/siduron_plugin)."))
         c.addView(ui.note("תהילים: Sefaria, תנ\"ך עם טעמי המקרא (נחלת הכלל)."))
+        c.addView(ui.note("טעמי המקרא בפסוקי התפילות: \"מקרא על פי המסורה\", ויקיטקסט, דרך Sefaria, ברישיון CC BY-SA. הרעיון ומפת פסוקי דזמרה: תוסף סידורון."))
         c.addView(ui.note("זמני היום: KosherJava Zmanim (LGPL)."))
         c.addView(ui.note("גופנים: David Libre, Frank Ruhl Libre, Noto Serif Hebrew, Alef, Ezra SIL, ברישיון SIL OFL."))
     }

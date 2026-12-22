@@ -44,6 +44,25 @@ step "menu: settings"; key 82 2; screen; key 23 3; shot 10-settings; screen
 step "settings: style → night"; key 23 2; key 20; key 23 3; shot 11-night; screen; key 4 2
 step "key 1: shacharit"; key 8 4; shot 12-shacharit; screen; key 4 2
 step "key 0: the prayer of now"; key 7 4; shot 13-now; screen; key 4 2
+# the last lines the app wrote about the automatic scrolling and the alert
+said() { $A logcat -d -v time | tr -d '\r' | grep -E "\[siduri\] (auto|alert)" | tail -"${1:-4}" | sed 's/^/  /'; }
+step "auto scroll: 0 in shacharit, the menu over it, back, then home and return"
+key 8 4; key 7 4; shot 15-auto; key 82 3; said 1; shot 16-auto-menu; key 4 3; said 1; shot 17-auto-goes-on
+key 3 4; said 1; $A shell am start -n com.siduri.app/.MainActivity; sleep 3; shot 18-auto-after-home; key 4 2
+step "te'amim and passages: the sections of shacharit up to פסוקי דזמרה, then תיקון חצות"
+key 8 3; for i in $(seq 1 14); do key 13; done; shot 19-psukei; screen; key 15 2; shot 20-hodu; key 15 2; shot 21-psalms; key 4 2
+$A shell am start -a il.ozerishi.action.OPEN_ITEM --es id "'section=תיקון חצות'" --es source test -n com.siduri.app/.MainActivity
+sleep 5; key 13 2; key 15 2; shot 22-tikkun; screen; key 4 3
+step "שמירת ערנות: on, after one minute, with te'amim in every verse; auto scroll at speed 1 runs all the while"
+$A shell am force-stop com.siduri.app
+$A root >/dev/null 2>&1; sleep 4; $A wait-for-device
+PREFS=/data/data/com.siduri.app/shared_prefs/settings.xml
+$A shell cat $PREFS | tr -d '\r' | sed -e '/"alert\|"teamim"\|"scrollSpeed"\|"nusach"/d' -e 's#</map>#<boolean name="alert" value="true" /><int name="alertMinutes" value="1" /><int name="alertSeconds" value="4" /><string name="teamim">all</string><string name="nusach">ashkenaz</string><int name="scrollSpeed" value="1" /></map>#' > "$OUT/settings.xml"
+grep -c alertMinutes "$OUT/settings.xml"
+$A push "$OUT/settings.xml" $PREFS >/dev/null 2>&1; $A shell chmod 666 $PREFS
+$A shell am start -n com.siduri.app/.MainActivity; sleep 6
+key 8 4; for i in $(seq 1 12); do key 13; done; shot 23-psukei-all; key 15 2; shot 24-psukei-all-2; key 15 2; shot 25-psukei-all-3
+key 7 1; echo "  auto on, no key for 75 s"; sleep 75; said 6; shot 26-alert; key 7 2; key 4 2
 step "launcher: the list of all apps, down to the app's icon (an old launcher crashed there)"
 $A shell am start -a android.intent.action.MAIN -c android.intent.category.HOME; sleep 4
 # tap a view by its text or description, found with uiautomator

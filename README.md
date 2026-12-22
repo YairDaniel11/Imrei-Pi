@@ -28,9 +28,10 @@
 ./gradlew testDebugUnitTest      # בדיקות לוגיקת הזמנים
 NODE_PATH=<dir with jsdom> node tools/test-reader.js   # כל התפילות × נוסחים × תאריכים
 ```
-כל דחיפה בונה APK ב-GitHub Actions. בענף שאינו main נוצרת גם טיוטת Release פרטית (`draft-<ענף>`) עם `imrei-pi.apk`, שמתחלפת בכל דחיפה. בנייה מחייבת Node (לתרגום המנוע ל-ES5), ו-lint נכשל על קריאה ל-API חדש מאנדרואיד 4.4.
+כל דחיפה בונה ובודקת ב-GitHub Actions, בלי להוציא גרסה. טיוטת Release פרטית (`draft-<ענף>`) עם `imrei-pi.apk` נוצרת רק בהפעלה ידנית (Run workflow) בענף שאינו main. בנייה מחייבת Node (לתרגום המנוע ל-ES5), ו-lint נכשל על קריאה ל-API חדש מאנדרואיד 4.4.
 
 ## רישוי ומקורות
 - טקסטי התפילה והמנוע ההלכתי: siduron_plugin (ללא קובץ רישיון — יש לקבל אישור מהכותב לפני הפצה ציבורית), המבוסס על smart-siddur ו-`@hebcal/core` (GPLv2).
+- טעמי המקרא בפסוקי התפילות: "מקרא על פי המסורה" (ויקיטקסט, CC BY-SA) מתוך הייצוא הציבורי של Sefaria, ב-`tools/data/teamim/tanakh.txt`. הבנייה מוצאת כל פסוק שמופיע שלם בתפילה, מילה במילה, ומסמנת את מקומו (`tools/data/teamim/teamim.js`).
 - זמני היום: [KosherJava Zmanim](https://github.com/KosherJava/zmanim) (LGPL 2.1).
 - גופנים: Google Fonts (OFL) ו-Culmus (GPL עם חריגת גופנים), ראו `app/src/main/assets/siddur/fonts/`.

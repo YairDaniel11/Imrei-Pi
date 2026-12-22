@@ -8,8 +8,9 @@ import java.io.InputStreamReader
  * One piece of a prayer as the Siduron corpus has it: its kind, the condition tags that
  * decide whether it is said today, and its text (lines separated by '\n').
  * kind: h header, i instruction, s special, w winter, u summer, t prayer text.
+ * verses: where it has verses of the Tanakh (see [Teamim]), or null.
  */
-class Seg(@JvmField val kind: Char, @JvmField val cond: Array<String>, @JvmField val text: String)
+class Seg(@JvmField val kind: Char, @JvmField val cond: Array<String>, @JvmField val text: String, @JvmField val verses: String? = null)
 
 /** Where the data files are: the app's assets, or a folder in the unit tests. */
 fun interface DataSource {
@@ -19,7 +20,7 @@ fun interface DataSource {
 
 /**
  * Reads the texts written by tools/data/build.js: one segment a line,
- * `<kind><tag>,<tag>…\t<text>`, with U+2028 for the line breaks inside a text.
+ * `<kind><tag>,<tag>…\t<text>[\t<verses>]`, with U+2028 for the line breaks inside a text.
  */
 object Corpus {
     private val NO_TAGS = arrayOf<String>()
@@ -32,9 +33,10 @@ object Corpus {
                 if (line.isEmpty()) continue
                 val tab = line.indexOf('\t')
                 val head = if (tab < 0) line else line.substring(0, tab)
-                val text = if (tab < 0) "" else line.substring(tab + 1).replace('\u2028', '\n')
+                val tab2 = if (tab < 0) -1 else line.indexOf('\t', tab + 1)
+                val text = if (tab < 0) "" else line.substring(tab + 1, if (tab2 < 0) line.length else tab2).replace('\u2028', '\n')
                 val tags = if (head.length > 1) head.substring(1).split(',').toTypedArray() else NO_TAGS
-                out.add(Seg(head[0], tags, text))
+                out.add(Seg(head[0], tags, text, if (tab2 < 0) null else line.substring(tab2 + 1)))
             }
         }
         return out
@@ -54,6 +56,15 @@ class Library(private val src: DataSource, private val keep: Int = 4) {
         val s = src.open("texts/$key.txt") ?: return null
         return Corpus.parse(s).also { cache[key] = it }
     }
+
+    /** The verses with te'amim, by the numbers in [Seg.verses]. */
+    val verses: List<String> by lazy {
+        val s = src.open("verses.txt") ?: return@lazy emptyList()
+        BufferedReader(InputStreamReader(s, Charsets.UTF_8), 1 shl 16).use { it.readLines() }
+    }
+
+    /** The text of [s] with te'amim as [mode] asks. */
+    fun text(s: Seg, mode: String): String = Teamim.show(s, mode, this)
 
     fun has(key: String): Boolean = synchronized(this) { cache.containsKey(key) } || src.open("texts/$key.txt")?.also { it.close() } != null
 }

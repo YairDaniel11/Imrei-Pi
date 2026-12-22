@@ -134,6 +134,8 @@ object Catalog {
     fun open(ctx: Context, p: Prefs, day: Day, id: String): Opened? {
         Siddur.init(ctx)
         val dn = p.divineName
+        Siddur.services.teamim = p.teamim
+        Siddur.extras.teamim = p.teamim
         val r: Rendered?
         val title: String
         when {
@@ -178,7 +180,11 @@ object Catalog {
     fun mineRendered(text: String): Rendered {
         val items = ArrayList<Item>(); val nav = ArrayList<Int>()
         val para = ArrayList<String>()
-        fun flush() { if (para.isNotEmpty()) { items += Item(Item.PRAYER, para.map { esc(it) }); para.clear() } }
+        fun flush() {
+            if (para.isEmpty()) return
+            val gap = if (items.lastOrNull()?.type == Item.PRAYER) Item.PARAGRAPH else Item.NO_GAP
+            items += Item(Item.PRAYER, para.map { esc(it) }, gap); para.clear()
+        }
         for (raw in text.split('\n')) {
             val l = raw.trim()
             when {
@@ -229,5 +235,5 @@ object Catalog {
     /** The Name as the user wants it, in every line. */
     fun withName(r: Rendered, mode: String): Rendered =
         if (mode == DivineName.SOURCE) r
-        else Rendered(r.items.map { Item(it.type, it.lines.map { l -> DivineName.apply(l, mode) }) }, r.nav)
+        else Rendered(r.items.map { it.with(it.lines.map { l -> DivineName.apply(l, mode) }) }, r.nav)
 }

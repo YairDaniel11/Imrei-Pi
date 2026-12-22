@@ -7,6 +7,8 @@ package com.siduri.app.engine
  * out with a short note, and אבינו מלכנו is shown once, in the version of the day.
  */
 class Services(private val lib: Library) {
+    /** Which verses are shown with te'amim ([Teamim]). */
+    @Volatile var teamim: String = Teamim.SOURCE
 
     /** Which corpus a service of the day comes from: yomtov, shabbat or weekday. */
     fun route(service: String, f: DayFlags): String {
@@ -68,14 +70,14 @@ class Services(private val lib: Library) {
             if (service == "arvit") { x -> if (x == "fast_day") false else f.has(x) } else { x -> f.has(x) }
         val am = planAvinu(segs, hasF, service)
         val mark = if (!hasF("with_minyan")) markMinyanOnly(segs) else null
-        val out = ArrayList<Item>(segs.size)
-        val nav = ArrayList<Int>()
+        val out = ItemList(segs.size)
+        val mode = teamim
         val pending = ArrayList<String>()
         fun flush() {
             if (pending.isEmpty()) return
             val many = pending.size > 1
             val names = if (many) pending.subList(0, pending.size - 1).joinToString(", ") + " ו" + pending.last() else pending[0]
-            out.add(Item(Item.NOTE, listOf(names + if (many) " — נאמרים במניין בלבד" else " — נאמר במניין בלבד")))
+            out.note(names + if (many) " — נאמרים במניין בלבד" else " — נאמר במניין בלבד")
             pending.clear()
         }
         for (i in segs.indices) {
@@ -90,14 +92,14 @@ class Services(private val lib: Library) {
             flush()
             if (!am.force[i] && !condPasses(s.cond, hasF)) continue
             when (s.kind) {
-                'h' -> { nav.add(out.size); out.add(Item(Item.HEADER, listOf(s.text.trim()))) }
-                'i' -> out.add(Item(Item.INSTRUCTION, Text.lines(s.text)))
-                's', 'w', 'u' -> out.add(Item(Item.SPECIAL, Text.lines(s.text)))
-                else -> out.add(Item(Item.PRAYER, Text.lines(s.text)))
+                'h' -> out.header(s.text)
+                'i' -> out.add(Item.INSTRUCTION, s.text)
+                's', 'w', 'u' -> out.add(Item.SPECIAL, lib.text(s, mode))
+                else -> out.add(Item.PRAYER, lib.text(s, mode))
             }
         }
         flush()
-        return Rendered(out, nav)
+        return out.rendered()
     }
 
     // ---------- תפילה ללא מניין ----------
