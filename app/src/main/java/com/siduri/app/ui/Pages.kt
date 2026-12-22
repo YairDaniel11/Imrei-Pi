@@ -184,11 +184,24 @@ class AboutPage(act: MainActivity) : ListPage(act, "אודות") {
 
     private fun credits() {
         val col = ui.vertical()
+        col.addView(ui.note("האפליקציה חינמית, ללא מטרות רווח."))
+        col.addView(ui.header("טקסטי התפילות"))
+        col.addView(ui.text("אורי הולנדר, אתר תפילון. מכאן שחרית, מנחה וערבית של חול ורוב התוספות והברכות.", ui.bodySp - 1, ui.t.text).apply {
+            setPadding(ui.dp(ui.padH), 0, ui.dp(ui.padH), ui.dp(4))
+        })
+        add(col, ui.row("כניסה לאתר תפילון", null, "tfilon.com", "credit:tfilon") { site("https://tfilon.com") })
         for ((title, text) in CREDITS) {
             col.addView(ui.header(title))
             col.addView(ui.text(text, ui.bodySp - 1, ui.t.text).apply { setPadding(ui.dp(ui.padH), 0, ui.dp(ui.padH), ui.dp(4)) })
         }
         ui.read("קרדיטים", col)
+    }
+
+    /** In the phone's browser. A phone without one: the address is on the row, to open elsewhere. */
+    private fun site(url: String) {
+        android.util.Log.i("siduri", "[siduri] site $url")
+        runCatching { act.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+            .onFailure { ui.toast("אין במכשיר דפדפן. הכתובת: ${url.substringAfter("//")}") }
     }
 
     private companion object {
@@ -207,7 +220,7 @@ class AboutPage(act: MainActivity) : ListPage(act, "אודות") {
         val CREDITS = listOf(
             // an address or a Latin name has a line of its own: beside Hebrew its brackets change places
             "הקוד" to "האפליקציה התחילה כפורק של Imrei-Pi. רוב הקוד נכתב מחדש, וחלקים ממנו נשארו.\ngithub.com/tp-yp/Imrei-Pi",
-            "נוסחי התפילה" to "נוסחי התפילה וכללי ההוספות לפי הימים: \"סידורון\", תוסף לאוצריא.\ngithub.com/Y-PLONI/siduron_plugin\nהמקורות שלו: אפליקציית \"תפילון\", ספריית אוצריא וסידור של RefaelGamliel.\nsmart-siddur",
+            "איסוף הנוסחים וכללי הימים" to "\"סידורון\", תוסף לאוצריא, ודרכו הגיעו גם הטקסטים של תפילון.\ngithub.com/Y-PLONI/siduron_plugin\nשאר המקורות שלו: ספריית אוצריא וסידור של RefaelGamliel.\nsmart-siddur",
             "תהילים" to "תנ\"ך עם טעמי המקרא, דרך Sefaria, נחלת הכלל.\ntanach.us",
             "טעמי המקרא" to "בפסוקי התפילות: \"מקרא על פי המסורה\", ויקיטקסט, דרך Sefaria, ברישיון CC BY-SA. נבחרו רק הפסוקים שבתפילה.",
             "לוח השנה והזמנים" to "לוח השנה העברי, בזמן הבנייה, ברישיון GPLv2: hebcal.\nזמני היום, ברישיון LGPL 2.1: KosherJava Zmanim.",
