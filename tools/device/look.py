@@ -1,5 +1,7 @@
 """Reads a uiautomator dump and a screenshot of the emulator, and says in words what they show:
-texts <xml>; button <xml> <png> <label>; arrows <xml> <png> ""; fonts <dir>"""
+texts <xml>; button <xml> <png> <label>; arrows <xml> <png> ""; fonts <dir>;
+softkeys <xml> (the captions at the bottom, from left to right); edges <xml> <png> "" (where each
+line of the prayer ends); colors <xml> <png> "" (the colors most seen)"""
 import collections, glob, hashlib, os, re, sys
 kind = sys.argv[1]
 
@@ -34,6 +36,33 @@ if kind == "texts":
         t = re.sub("[\u0591-\u05c7]", "", a.get("text") or "")
         if t:
             print("   " + mark + t[:70].replace("&#10;", " / "))
+elif kind == "softkeys":
+    all_ = [a for a in nodes(sys.argv[2]) if len(a["box"]) == 4]
+    low = max(a["box"][3] for a in all_ if "com.siduri" in a.get("package", ""))
+    row = sorted((a["box"][0], a["box"][2], a["text"]) for a in all_ if a.get("text") and a["box"][3] >= low - 12 and a["box"][3] - a["box"][1] < 60)
+    print("   at the bottom, left to right:", " | ".join("%s (%d-%d)" % (t, x0, x1) for x0, x1, t in row) or "nothing")
+elif kind in ("edges", "colors"):
+    from PIL import Image
+    im = Image.open(sys.argv[3]).convert("RGB")
+    w, h = im.size
+    im = im.crop((0, int(h * .2), w, int(h * .88)))
+    if kind == "colors":
+        c = collections.Counter(im.getdata()).most_common(9)
+        print("   colors:", ", ".join("#%02x%02x%02x %d" % (x + (n,)) for x, n in c))
+    else:
+        g = im.convert("L")
+        bg = collections.Counter(g.getdata()).most_common(1)[0][0]
+        px = g.load()
+        rows = [[x for x in range(6, w - 6) if abs(px[x, y] - bg) > 90] for y in range(g.height)]
+        bands, cur = [], []
+        for r in rows + [[]]:
+            if r:
+                cur.append(r)
+            elif cur:
+                bands.append((len(cur), min(q[0] for q in cur), max(q[-1] for q in cur))); cur = []
+        tall = max((b[0] for b in bands), default=0)
+        bands = [b for b in bands[1:-1] if b[0] >= tall * .45]  # not the cut lines, not vowels alone
+        print("   lines: left ends", [b[1] for b in bands], "right ends", [b[2] for b in bands])
 elif kind == "fonts":
     from PIL import Image
     seen = collections.defaultdict(list)

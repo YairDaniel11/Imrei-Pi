@@ -8,6 +8,9 @@ class Extras(private val src: DataSource, private val lib: Library) {
     /** Which verses are shown with te'amim ([Teamim]). */
     @Volatile var teamim: String = Teamim.SOURCE
 
+    /** Names for תפילה לחולה ([Sick]); null: the text as the corpus has it. */
+    @Volatile var sick: List<String>? = null
+
     class Entry(val id: String, val title: String, val category: String, val nusachim: List<String>)
 
     val items: List<Entry> by lazy {
@@ -42,7 +45,7 @@ class Extras(private val src: DataSource, private val lib: Library) {
             when (s.kind) {
                 'h' -> out.header(s.text)
                 'i' -> out.add(Item.INSTRUCTION, s.text)
-                's', 'w', 'u' -> out.add(Item.SPECIAL, lib.text(s, mode))
+                's', 'w', 'u' -> out.add(Item.SPECIAL, lib.text(s, mode).let { t -> sick?.let { Sick.fill(t, it) } ?: t })
                 else -> out.add(Item.PRAYER, lib.text(s, mode))
             }
         }

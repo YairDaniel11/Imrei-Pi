@@ -86,9 +86,9 @@ class MainActivity : Activity() {
         val night = runCatching { day().current == Siddur.MAARIV }.getOrDefault(false)
         val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val t = Themes.resolve(prefs.style, prefs.mode, night, systemDark)
-        val changed = !::ui.isInitialized || t != theme || ui.showKeys != prefs.showKeys
+        val changed = !::ui.isInitialized || t != theme || ui.showKeys != prefs.showKeys || ui.menuLeft != prefs.menuKeyLeft
         theme = t
-        if (changed) ui = Ui(this, t, prefs.showKeys)
+        if (changed) ui = Ui(this, t, prefs.showKeys, prefs.menuKeyLeft)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(t.bg))
         if (Build.VERSION.SDK_INT >= 21) {
             window.statusBarColor = t.surface
@@ -181,6 +181,11 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val top = top()
         if (top != null && top.onKey(event)) return true
+        // the menu key does what the bar at the bottom says: on a page of rows, the row in focus
+        if (event.keyCode == KeyEvent.KEYCODE_MENU && currentFocus !is android.widget.EditText) {
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) currentFocus?.performClick()
+            return true
+        }
         // 0 opens the prayer of this hour from every page (not while typing)
         if (event.keyCode == KeyEvent.KEYCODE_0 && top !is ReaderPage && currentFocus !is android.widget.EditText) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) go("now")

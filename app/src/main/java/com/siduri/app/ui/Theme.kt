@@ -1,8 +1,7 @@
 package com.siduri.app.ui
 
 /**
- * The look of the app: one of three styles (נקי, לילה, מסורתי), each in a light and a dark
- * variant. Menus use bg/surface/text/sub/line; the prayer page uses the reader* colors.
+ * The look of the app: one of the styles in [Themes.STYLES], each in a light and a dark variant. Menus use bg/surface/text/sub/line; the prayer page uses the reader* colors.
  * Focus: [focusRing] draws a thick ring in the accent over a light fill (נקי); otherwise the
  * focused row is filled with [focusFill] and its text turns [focusText] (לילה, מסורתי).
  */
@@ -77,16 +76,97 @@ object Themes {
         readerBg = c(0xFF17100B), readerText = c(0xFFF8EDD9), readerInstr = c(0xFFF3B3B9), readerAccent = c(0xFFF3B3B9),
         tiles = true, uiFont = "serif")
 
-    val STYLES = listOf("clean" to "נקי", "night" to "לילה", "classic" to "מסורתי")
+    // דיו
+    val DYO_LIGHT = Theme("dyo", false,
+        bg = c(0xFFFFFFFF), surface = c(0xFFFFFFFF), text = c(0xFF000000), sub = c(0xFF3D3D3D), line = c(0xFF9A9A9A),
+        accent = c(0xFF000000), onAccent = c(0xFFFFFFFF), focusRing = false, focusFill = c(0xFF000000), focusText = c(0xFFFFFFFF),
+        barBg = c(0xFF000000), barText = c(0xFFFFFFFF), soon = c(0xFFB00012),
+        readerBg = c(0xFFFFFFFF), readerText = c(0xFF000000), readerInstr = c(0xFF555555), readerAccent = c(0xFF000000), uiFont = "serif", radius = 0, rows = "line", heroSolid = true)
+    val DYO_DARK = Theme("dyo", true,
+        bg = c(0xFF000000), surface = c(0xFF000000), text = c(0xFFFFFFFF), sub = c(0xFFD0D0D0), line = c(0xFF6E6E6E),
+        accent = c(0xFFFFFFFF), onAccent = c(0xFF000000), focusRing = false, focusFill = c(0xFFFFFFFF), focusText = c(0xFF000000),
+        barBg = c(0xFFFFFFFF), barText = c(0xFF000000), soon = c(0xFFFF8A80),
+        readerBg = c(0xFF000000), readerText = c(0xFFFFFFFF), readerInstr = c(0xFFC8C8C8), readerAccent = c(0xFFFFFFFF), uiFont = "serif", radius = 0, rows = "line", heroSolid = true)
+    // ים
+    val YAM_LIGHT = Theme("yam", false,
+        bg = c(0xFFFFFFFF), surface = c(0xFFE3F4F4), text = c(0xFF06302F), sub = c(0xFF2C5553), line = c(0xFFA9D3D1),
+        accent = c(0xFF006B68), onAccent = c(0xFFFFFFFF), focusRing = true, focusFill = c(0xFFC5ECEA), focusText = c(0xFF06302F),
+        barBg = c(0xFF006B68), barText = c(0xFFFFFFFF), soon = c(0xFFB3121D),
+        readerBg = c(0xFFFFFFFF), readerText = c(0xFF0B2423), readerInstr = c(0xFF006B68), readerAccent = c(0xFF006B68), radius = 22, heroSolid = true)
+    val YAM_DARK = Theme("yam", true,
+        bg = c(0xFF061C1E), surface = c(0xFF16383B), text = c(0xFFEAFBFA), sub = c(0xFFB5D9D7), line = c(0xFF3A676A),
+        accent = c(0xFF5FE0D6), onAccent = c(0xFF04211F), focusRing = true, focusFill = c(0xFF1F5558), focusText = c(0xFFFFFFFF),
+        barBg = c(0xFF02100F), barText = c(0xFF5FE0D6), soon = c(0xFFFF9A90),
+        readerBg = c(0xFF061C1E), readerText = c(0xFFEAFBFA), readerInstr = c(0xFF5FE0D6), readerAccent = c(0xFF5FE0D6), radius = 22, heroSolid = true)
+    // זית
+    val ZAYIT_LIGHT = Theme("zayit", false,
+        bg = c(0xFFF7F8EE), surface = c(0xFFE6EAD2), text = c(0xFF222A12), sub = c(0xFF4A5530), line = c(0xFFBFC7A0),
+        accent = c(0xFF4B5E1A), onAccent = c(0xFFFFFFFF), focusRing = false, focusFill = c(0xFF4B5E1A), focusText = c(0xFFFFFFFF),
+        barBg = c(0xFF3A4914), barText = c(0xFFFFFFFF), soon = c(0xFFA81820),
+        readerBg = c(0xFFFBFCF4), readerText = c(0xFF1D230F), readerInstr = c(0xFF4B5E1A), readerAccent = c(0xFF4B5E1A), uiFont = "serif", radius = 8)
+    val ZAYIT_DARK = Theme("zayit", true,
+        bg = c(0xFF14180C), surface = c(0xFF2A321A), text = c(0xFFF1F4E2), sub = c(0xFFCBD3AE), line = c(0xFF56633A),
+        accent = c(0xFFBBD46A), onAccent = c(0xFF14180C), focusRing = false, focusFill = c(0xFFBBD46A), focusText = c(0xFF14180C),
+        barBg = c(0xFF0B0E06), barText = c(0xFFBBD46A), soon = c(0xFFFF9C8C),
+        readerBg = c(0xFF14180C), readerText = c(0xFFF1F4E2), readerInstr = c(0xFFBBD46A), readerAccent = c(0xFFBBD46A), uiFont = "serif", radius = 8)
+    // חרס
+    val HERES_LIGHT = Theme("heres", false,
+        bg = c(0xFFFFFFFF), surface = c(0xFFFBE7DB), text = c(0xFF33170A), sub = c(0xFF67402C), line = c(0xFFE2B79D),
+        accent = c(0xFFA83E0B), onAccent = c(0xFFFFFFFF), focusRing = true, focusFill = c(0xFFFFD3B8), focusText = c(0xFF33170A),
+        barBg = c(0xFF7A2B05), barText = c(0xFFFFFFFF), soon = c(0xFFA3001B),
+        readerBg = c(0xFFFFFFFF), readerText = c(0xFF26110A), readerInstr = c(0xFFA83E0B), readerAccent = c(0xFFA83E0B), radius = 14)
+    val HERES_DARK = Theme("heres", true,
+        bg = c(0xFF1C0F08), surface = c(0xFF3D2416), text = c(0xFFFFF0E6), sub = c(0xFFE6C6B3), line = c(0xFF74492F),
+        accent = c(0xFFFFA36B), onAccent = c(0xFF1C0F08), focusRing = true, focusFill = c(0xFF62351B), focusText = c(0xFFFFFFFF),
+        barBg = c(0xFF100703), barText = c(0xFFFFA36B), soon = c(0xFFFF9D9D),
+        readerBg = c(0xFF1C0F08), readerText = c(0xFFFFF0E6), readerInstr = c(0xFFFFA36B), readerAccent = c(0xFFFFA36B), radius = 14)
+    // פחם
+    val PEHHAM_LIGHT = Theme("pehham", false,
+        bg = c(0xFFFFFFFF), surface = c(0xFFFFFFFF), text = c(0xFF111111), sub = c(0xFF444444), line = c(0xFF8C8C8C),
+        accent = c(0xFF3D3D00), onAccent = c(0xFFFFFFFF), focusRing = false, focusFill = c(0xFFFFE600), focusText = c(0xFF111111),
+        barBg = c(0xFF111111), barText = c(0xFFFFE600), soon = c(0xFFB00012),
+        readerBg = c(0xFFFFFFFF), readerText = c(0xFF000000), readerInstr = c(0xFF555000), readerAccent = c(0xFF3D3D00), radius = 4, rows = "outline", heroSolid = true)
+    val PEHHAM_DARK = Theme("pehham", true,
+        bg = c(0xFF000000), surface = c(0xFF000000), text = c(0xFFFFFFFF), sub = c(0xFFD6D6D6), line = c(0xFF707070),
+        accent = c(0xFFFFE600), onAccent = c(0xFF000000), focusRing = false, focusFill = c(0xFFFFE600), focusText = c(0xFF000000),
+        barBg = c(0xFF1C1C1C), barText = c(0xFFFFE600), soon = c(0xFFFF8A80),
+        readerBg = c(0xFF000000), readerText = c(0xFFFFFFFF), readerInstr = c(0xFFFFE600), readerAccent = c(0xFFFFE600), radius = 4, rows = "outline", heroSolid = true)
+    // חצות
+    val HATZOT_LIGHT = Theme("hatzot", false,
+        bg = c(0xFFF4F6FC), surface = c(0xFFDDE4F5), text = c(0xFF111B3D), sub = c(0xFF3F4B73), line = c(0xFFAEBBDD),
+        accent = c(0xFF24408E), onAccent = c(0xFFFFFFFF), focusRing = false, focusFill = c(0xFF24408E), focusText = c(0xFFFFFFFF),
+        barBg = c(0xFF16275C), barText = c(0xFFFFFFFF), soon = c(0xFFB3121D),
+        readerBg = c(0xFFFAFBFE), readerText = c(0xFF0E1633), readerInstr = c(0xFF24408E), readerAccent = c(0xFF24408E), uiFont = "serif")
+    val HATZOT_DARK = Theme("hatzot", true,
+        bg = c(0xFF0A1128), surface = c(0xFF1F2D5A), text = c(0xFFF3F6FF), sub = c(0xFFC5D0EE), line = c(0xFF4A5C95),
+        accent = c(0xFFA9C7FF), onAccent = c(0xFF0A1128), focusRing = false, focusFill = c(0xFFA9C7FF), focusText = c(0xFF0A1128),
+        barBg = c(0xFF050917), barText = c(0xFFA9C7FF), soon = c(0xFFFF9A90),
+        readerBg = c(0xFF0A1128), readerText = c(0xFFF3F6FF), readerInstr = c(0xFFA9C7FF), readerAccent = c(0xFFA9C7FF), uiFont = "serif")
+    // יער
+    val YAAR_LIGHT = Theme("yaar", false,
+        bg = c(0xFFFFFFFF), surface = c(0xFFE0F2E6), text = c(0xFF0B2A18), sub = c(0xFF335440), line = c(0xFFA6CFB4),
+        accent = c(0xFF0A6B3A), onAccent = c(0xFFFFFFFF), focusRing = true, focusFill = c(0xFFBFE8CD), focusText = c(0xFF0B2A18),
+        barBg = c(0xFF07502B), barText = c(0xFFFFFFFF), soon = c(0xFFB3121D),
+        readerBg = c(0xFFFFFFFF), readerText = c(0xFF0A2114), readerInstr = c(0xFF0A6B3A), readerAccent = c(0xFF0A6B3A), radius = 20, heroSolid = true)
+    val YAAR_DARK = Theme("yaar", true,
+        bg = c(0xFF07170E), surface = c(0xFF1A3A28), text = c(0xFFEFFBF3), sub = c(0xFFBBDCC7), line = c(0xFF40694F),
+        accent = c(0xFF7BE8A4), onAccent = c(0xFF06180D), focusRing = true, focusFill = c(0xFF24593B), focusText = c(0xFFFFFFFF),
+        barBg = c(0xFF030B06), barText = c(0xFF7BE8A4), soon = c(0xFFFF9A90),
+        readerBg = c(0xFF07170E), readerText = c(0xFFEFFBF3), readerInstr = c(0xFF7BE8A4), readerAccent = c(0xFF7BE8A4), radius = 20, heroSolid = true)
+
+    /** Each style, light and dark, in the order of the settings. */
+    private val ALL by lazy { listOf(
+        Triple("נקי", CLEAN_LIGHT, CLEAN_DARK), Triple("לילה", NIGHT_LIGHT, NIGHT_DARK), Triple("מסורתי", CLASSIC_LIGHT, CLASSIC_DARK),
+        Triple("דיו", DYO_LIGHT, DYO_DARK), Triple("ים", YAM_LIGHT, YAM_DARK), Triple("זית", ZAYIT_LIGHT, ZAYIT_DARK),
+        Triple("חרס", HERES_LIGHT, HERES_DARK), Triple("פחם", PEHHAM_LIGHT, PEHHAM_DARK), Triple("חצות", HATZOT_LIGHT, HATZOT_DARK),
+        Triple("יער", YAAR_LIGHT, YAAR_DARK)) }
+    val STYLES: List<Pair<String, String>> by lazy { ALL.map { (name, light, _) -> light.style to name } }
     val MODES = listOf("system" to "לפי המכשיר", "light" to "בהיר", "dark" to "כהה", "sun" to "בהיר ביום, כהה בלילה")
 
     /** [night]: it is between sunset and dawn (for mode "sun"); [systemDark]: the device is in dark mode. */
     fun resolve(style: String, mode: String, night: Boolean, systemDark: Boolean): Theme {
         val dark = when (mode) { "dark" -> true; "light" -> false; "sun" -> night; else -> systemDark }
-        return when (style) {
-            "night" -> if (dark) NIGHT_DARK else NIGHT_LIGHT
-            "classic" -> if (dark) CLASSIC_DARK else CLASSIC_LIGHT
-            else -> if (dark) CLEAN_DARK else CLEAN_LIGHT
-        }
+        val (_, l, d) = ALL.firstOrNull { it.second.style == style } ?: ALL[0]
+        return if (dark) d else l
     }
 }

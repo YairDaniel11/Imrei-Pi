@@ -32,7 +32,7 @@ import android.widget.TextView
  * full width, and dialogs put the confirm button on the left and cancel on the right,
  * half the width each.
  */
-class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true) {
+class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuLeft: Boolean = true) {
     val accent: Int = t.accent
     private val density = ctx.resources.displayMetrics.density
     fun dp(v: Int): Int = (v * density + 0.5f).toInt()
@@ -257,16 +257,19 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true) {
     // ---------- soft keys ----------
 
     /**
-     * The bar at the bottom of keypad phones: what the keys do on this screen.
-     * [right] the key on the right (OK/menu), [middle], [left] (back). Empty strings are left blank.
+     * The bar at the bottom of keypad phones: what the keys under it do on this screen, each caption
+     * above its key. [menu] the menu key (on the left, unless the settings say otherwise),
+     * [middle], [back] the back key. Empty strings are left blank.
      */
-    fun softkeys(right: String, middle: String, left: String): LinearLayout = horizontal().apply {
+    fun softkeys(menu: String, middle: String, back: String): LinearLayout = horizontal().apply {
+        // the sides are those of the phone, not of the language
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
         setBackgroundColor(t.barBg)
         setPadding(dp(10), dp(5), dp(10), dp(5))
         fun k(s: String, g: Int) = text(s, subSp, t.barText, bold = true, lines = 1).apply { gravity = g }
-        addView(k(right, Gravity.START or Gravity.CENTER_VERTICAL), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(k(if (menuLeft) menu else back, Gravity.LEFT or Gravity.CENTER_VERTICAL), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         addView(k(middle, Gravity.CENTER), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f))
-        addView(k(left, Gravity.END or Gravity.CENTER_VERTICAL), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(k(if (menuLeft) back else menu, Gravity.RIGHT or Gravity.CENTER_VERTICAL), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 
     // ---------- page frame ----------

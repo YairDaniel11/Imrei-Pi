@@ -14,14 +14,11 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
         fun add(v: android.view.View) = add(c, v)
 
         c.addView(ui.header("מראה"))
-        add(ui.choiceRow("סגנון", Themes.STYLES, p.style) { p.style = it })
-        add(ui.choiceRow("בהיר או כהה", Themes.MODES, p.mode) { p.mode = it })
-        val fonts = Fonts.available(act).map { it.id to it.label }
-        add(ui.choiceRow("גופן התפילה", fonts, p.font) { p.font = it })
-        add(ui.stepperRow("גודל אותיות", p.fontSize.toString(), "גם * ו-# בתוך התפילה, או צביטה", { p.fontSize = p.fontSize - 1 }, { p.fontSize = p.fontSize + 1 }))
-        add(ui.stepperRow("ריווח שורות", "%.1f".format(p.lineSpacing / 10f), null, { p.lineSpacing = p.lineSpacing - 1 }, { p.lineSpacing = p.lineSpacing + 1 }))
+        add(ui.row("גופן, צבעים ותצוגה מקדימה", "סגנון, גודל, ריווח, יישור וצבעים, עם קטע לדוגמה", null, "s:look") { act.push(LookPage(act)) })
+        add(ui.switchRow("הסתרת הפס העליון בגלילה", p.hideBar, "בתפילה: יורדים והוא נעלם, עולים והוא חוזר") { p.hideBar = it })
         add(ui.switchRow("מספרים ליד הפריטים", p.showNumbers, "המקש שפותח כל פריט במסך הראשי") { p.showNumbers = it })
         add(ui.switchRow("שורת מקשים בתחתית", p.showKeys, "מה כל מקש עושה במסך") { p.showKeys = it })
+        if (p.showKeys) add(ui.choiceRow("מקש התפריט במכשיר", MENU_SIDE, p.menuKeyLeft, "כדי שכל כיתוב בשורה יהיה מעל המקש שלו") { p.menuKeyLeft = it })
         add(ui.switchRow("שורת \"מה מיוחד היום\"", p.specialLine, "יעלה ויבוא, הלל, אין תחנון…") { p.specialLine = it })
 
         c.addView(ui.header("תפילה"))
@@ -32,6 +29,11 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
         add(ui.switchRow("נוסח לאישה", p.female) { p.female = it })
         add(ui.choiceRow("פורים", PURIM, p.purimDate) { p.purimDate = it })
         add(ui.choiceRow("חלוקת התהילים היומי", com.siduri.app.prayer.Tehillim.MODES, p.tehillimMode) { p.tehillimMode = it })
+        val sick = com.siduri.app.engine.Sick.names(p.sickNames).size
+        add(ui.row("שמות חולים", "נאמרים ב\"רפאנו\" בתפילת הלחש, ונשמרים רק במכשיר", if (sick > 0) sick.toString() else "אין", "s:sick") {
+            ui.input("שמות חולים", p.sickNames, "למשל: פלוני בן פלונית", multiline = true, help = "כל שם בשורה משלו. מחיקת הכול מורידה את התוספת מהתפילה.") { p.sickNames = it.trim(); true }
+        })
+        if (sick > 0) add(ui.switchRow("הצגת החולים בתפילה", p.sickOn) { p.sickOn = it })
         add(ui.switchRow("המשך מהמקום שעצרתי", p.resume, "כל תפילה נפתחת איפה שהפסקת באותו יום") { p.resume = it })
         add(ui.switchRow("מסך דולק בזמן תפילה", p.keepScreenOn) { p.keepScreenOn = it })
 
@@ -82,6 +84,7 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
     }
 
     companion object {
+        val MENU_SIDE = listOf(true to "בצד שמאל", false to "בצד ימין")
         val PRAYER_MENU = listOf("sections" to "קטעים ישר", "menu" to "קטעים וגלילה אוטומטית")
         val NUSACHIM = listOf("sfard" to "ספרד", "ashkenaz" to "אשכנז", "edot_mizrach" to "עדות המזרח")
         val PURIM = listOf("fourteenth" to "י״ד אדר (רוב המקומות)", "fifteenth" to "ט״ו אדר (ירושלים)", "both" to "י״ד וט״ו (ספק מוקפות)")

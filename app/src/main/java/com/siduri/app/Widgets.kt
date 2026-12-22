@@ -141,7 +141,7 @@ class WidgetConfigActivity : Activity() {
         Siddur.init(this)
         val p = Prefs.get(this)
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val ui = Ui(this, Themes.resolve(p.style, p.mode, false, night), p.showKeys)
+        val ui = Ui(this, Themes.resolve(p.style, p.mode, false, night), p.showKeys, p.menuKeyLeft)
         val (frame, c) = ui.page("מה הווידג'ט יפתח?", null, { finish() })
         if (android.os.Build.VERSION.SDK_INT >= 35) frame.fitsSystemWindows = true
         frame.layoutDirection = View.LAYOUT_DIRECTION_RTL

@@ -42,7 +42,7 @@ $A shell am start -n com.siduri.app/.MainActivity; sleep 4
 step "key 4: tehillim, OK: daily"; key 11 2; screen; key 23 4; shot 8-tehillim; screen; key 4 2; key 4 2
 step "key 9: zmanim"; key 16 3; shot 9-zmanim; screen; key 4 2
 step "menu: settings"; key 82 2; screen; key 23 3; shot 10-settings; screen
-step "settings: style → night"; key 23 2; key 20; key 23 3; shot 11-night; screen; key 4 2
+step "settings: the page of the look (first row), and the menu key on its first row"; key 23 3; shot 11-look; screen; key 82 2; screen; key 4 2; key 4 2; key 4 2
 step "key 1: shacharit"; key 8 4; shot 12-shacharit; screen; key 4 2
 step "key 0: the prayer of now"; key 7 4; shot 13-now; screen; key 4 2
 # the last lines the app wrote about the automatic scrolling and the alert
@@ -96,14 +96,47 @@ echo "-- 4, 6: more prayers, then those of the user, to read"; find "עוד תפ
 echo "-- 14 again: a phone set to the sections only"; setp prayerMenu=sections; key 10 4; key 82 2; texts | head -5; key 4 1; key 4 2
 echo "-- 7: the settings: manage them, and put CCC first"; setp omerReminder=true; key 82 2; key 23 3; find "ניהול התפילות שלי"; texts; tapby "3. CCC"; texts; tapby "שינוי המקום ברשימה"; texts; tapby "ראשונה ברשימה"; texts | head -6; key 4 2
 echo "-- 10, 11: the hour of the Omer reminder"; setp omerReminder=true; key 82 2; key 23 3; find "מתי"; texts; tapby "הזנת שעה חופשית"; look 34-hour button "אישור"; key 4 2; key 4 2
-echo "-- fonts: each one draws the same page in its own way"
-for f in david frank noto ezra hadasim shofar keter miriam arimo alef heebo assistant rubik rashi; do
-  setp font=$f; key 8 4; shot "40-font-$f"; done
+step "fixes round 3"
+soft() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; $A shell cat /data/local/tmp/u.xml | tr -d '\r' > "$OUT/u.xml"
+  python3 -W ignore tools/device/look.py softkeys "$OUT/u.xml"; }
+barlog() { $A logcat -d -v time | tr -d '\r' | grep "\[siduri\] top bar" | tail -"$1" | sed 's/^/  /'; }
+echo "-- the captions at the bottom: home, zmanim, a prayer, the settings; then a phone with the menu key on the right"
+setp; soft; key 16 3; soft; key 4 2; key 10 4; soft; key 4 2; key 82 2; key 23 3; soft
+setp menuKeyLeft=false; soft; key 10 4; soft
+echo "-- the menu key on a row of the settings opens it: the look page, with the sample"
+setp; key 82 2; key 23 3; key 82 3; texts; look 60-look colors ""
+echo "-- another size and color: the sample changes"
+setp fontSize=30 colorInstr=red colorSpecial=green style=clean; key 82 2; key 23 3; key 82 3; texts | head -8; look 61-look colors ""
+echo "-- the top bar: down hides it, up brings it back; then with the setting off"
+setp; key 9 4; barlog 1; key 15 2; barlog 1; look 62-bar colors ""; key 9 2; barlog 2; key 20 2; barlog 1; key 82 2; key 4 2; key 4 2
+setp hideBar=false; key 9 4; key 15 2; key 15 2; echo "  lines in the log, as before:"; barlog 1
+echo "-- the names of the sick: typed in the settings (latin letters, that is what the emulator can type)"
+SICK=/data/data/com.siduri.app/shared_prefs/sick.xml
+setp; key 82 2; key 23 3; find "שמות חולים"; $A shell input text AAAA; sleep 1; tapby "שמירה"; tapby "אישור"; texts | grep -A3 "חולים"; $A shell cat $SICK | tr -d '\r'; echo
+echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"names\">ראובן בן לאה&#10;שמעון בן לאה</string></map>" > "$OUT/sick.xml"
+# pages down from the start of mincha until the words are seen
+seek() { local i; for i in $(seq 1 16); do $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; $A shell cat /data/local/tmp/u.xml | tr -d '\r' > "$OUT/u.xml"
+  if grep -q "$1" "$OUT/u.xml"; then echo "  page $i"; return; fi; key 15 1; done; echo "  not seen: $1"; }
+$A shell am force-stop com.siduri.app; $A push "$OUT/sick.xml" $SICK >/dev/null 2>&1; $A shell chmod 666 $SICK
+setp; key 9 4; seek "ראובן"; python3 -W ignore - "$OUT/u.xml" <<'PY'
+import re, sys
+t = re.sub("[\u0591-\u05c7]", "", open(sys.argv[1], encoding="utf8").read())
+print("   ", [x for x in re.findall(r'text="([^"]*)"', t) if "ראובן" in x])
+PY
+shot 63-sick
+setp sickOn=false; key 9 4; seek "ראובן"
+$A shell rm -f $SICK
+echo "-- justified lines, without and with te'amim, beside the usual ones"
+for j in false true; do for te in none all; do setp justify=$j teamim=$te; key 8 4; for i in 1 2 3 4 5 6 7 8 9 10; do key 13 0; done; sleep 2; look "64-justify-$j-$te" edges ""; done; done
+echo "  scrolling justified text:"; $A logcat -c; for i in $(seq 1 12); do key 15 0; done; sleep 2; $A logcat -d | grep -c "Skipped"; $A logcat -d | grep "Skipped" | tail -3
+echo "-- fonts: some of them"
+for f in david frank heebo rashi; do setp font=$f; key 8 4; shot "40-font-$f"; done
 python3 -W ignore tools/device/look.py fonts "$OUT"
-echo "-- every style, light and dark: a dialog with its button in focus"
-for st in clean night classic; do for m in light dark; do
-  setp style=$st mode=$m; shot "50-$st-$m-home"
-  key 11 2; key 20; key 20; key 20; key 23 2; key 20; key 20; key 21; look "51-$st-$m" button "פתיחה"; key 4 2; key 4 2; done; done
+echo "-- every style: a dialog with its button in focus, and a prayer"
+for st in clean:dark dyo:light yam:dark zayit:light heres:dark pehham:dark hatzot:dark yaar:light; do
+  m=${st#*:}; st=${st%%:*}
+  setp style=$st mode=$m
+  key 11 2; key 20 0; key 20 0; key 20 1; key 23 2; key 20 0; key 20 0; key 21; look "51-$st-$m" button "פתיחה"; key 4 1; key 4 1; key 10 3; look "52-$st-$m" colors ""; done
 step "launcher: the list of all apps, down to the app's icon (an old launcher crashed there)"
 $A shell am start -a android.intent.action.MAIN -c android.intent.category.HOME; sleep 4
 tapby OK; tapby Apps; tapby OK

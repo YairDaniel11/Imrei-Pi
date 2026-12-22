@@ -31,3 +31,22 @@ class ThemeTest {
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
 }
+
+/** Every color to choose can be read in every theme, on the page and on the tint of an addition. */
+class ColorsTest {
+    @Test fun readable() {
+        val bad = ArrayList<String>()
+        for ((id, name) in Themes.STYLES) for (mode in listOf("light", "dark")) {
+            val t = Themes.resolve(id, mode, night = false, systemDark = false)
+            for (bg in listOf(t.readerBg, Colors.specialBg(t))) {
+                val seen = HashSet<Int>()
+                for ((c, label) in Colors.CHOICES) {
+                    val x = Colors.of(c, bg) ?: continue
+                    if (Ui.contrast(x, bg) < Colors.MIN) bad += "$name $mode $label"
+                    if (!seen.add(x)) bad += "$name $mode $label: the same as another"
+                }
+            }
+        }
+        assertTrue(bad.joinToString("\n"), bad.isEmpty())
+    }
+}

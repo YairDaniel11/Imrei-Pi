@@ -15,6 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.AbsListView
 import android.widget.BaseAdapter
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
@@ -44,6 +45,13 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     private lateinit var sectionView: TextView
     private lateinit var progress: ProgressLine
     private lateinit var keysBar: View
+    private lateinit var topBox: LinearLayout
+    /** Height of the top bar, without the line of progress under it. */
+    private var barH = 0
+    private var barShown = true
+    /** Until when a movement is not the user's scrolling (a jump, another size). */
+    private var still = 0L
+    private var seen = 0 to 0
     private var special: TextView? = null
     private val main = Handler(Looper.getMainLooper())
     private var size: Int = p.fontSize
@@ -57,7 +65,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
 
     /** The settings [opened] was made with: first those that change the text, then its writing. */
     private var contentKey: Pair<String, String>? = null
-    private fun content() = "${p.nusach} ${p.female} ${p.withMinyan} ${p.purimDate} ${p.cityId}" to "${p.divineName} ${p.teamim}"
+    private fun content() = "${p.nusach} ${p.female} ${p.withMinyan} ${p.purimDate} ${p.cityId}" to "${p.divineName} ${p.teamim} ${p.sickOn} ${p.sickNames}"
 
     private val dayKey: String = act.day().let { (if (id == Siddur.MAARIV) it.night else it.day).toString() }
 
@@ -89,9 +97,13 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
             isFocusable = false; setTextSize(TypedValue.COMPLEX_UNIT_SP, ui.subSp + 1); setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4))
         },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = ui.dp(6) })
-        frame.addView(bar)
+        // the bar lies over the list, so hiding it does not move the text; the line of progress stays
+        topBox = ui.vertical().apply { addView(bar) }
         progress = ProgressLine(act, t.line, t.readerAccent)
-        frame.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(3)))
+        topBox.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(3)))
+        topBox.measure(View.MeasureSpec.makeMeasureSpec(act.resources.displayMetrics.widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        barH = topBox.measuredHeight - ui.dp(3)
+        barShown = true
 
         list = ListView(act).apply {
             divider = null
@@ -107,16 +119,19 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             tag = "reader"
             // room after the end, so the last sections can also come to the top of the screen
-            setPadding(ui.dp(12), ui.dp(4), ui.dp(12), (act.resources.displayMetrics.heightPixels * 0.55f).toInt())
+            setPadding(ui.dp(12), barH + ui.dp(3) + ui.dp(4), ui.dp(12), (act.resources.displayMetrics.heightPixels * 0.55f).toInt())
             clipToPadding = false
         }
         list.setOnScrollListener(object : AbsListView.OnScrollListener {
             override fun onScrollStateChanged(v: AbsListView?, s: Int) {}
-            override fun onScroll(v: AbsListView?, first: Int, visible: Int, total: Int) { onScrolled() }
+            override fun onScroll(v: AbsListView?, first: Int, visible: Int, total: Int) { follow(); onScrolled() }
         })
         touch()
-        frame.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        keysBar = ui.softkeys("קטעים", "2/8 דף · 0 גלילה", "חזרה")
+        frame.addView(FrameLayout(act).apply {
+            addView(list, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(topBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        keysBar = ui.softkeys("קטעים", "דף: 2/8 · גלילה: 0", "חזרה")
         if (ui.showKeys) frame.addView(keysBar)
 
         val o = opened
@@ -199,6 +214,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
      */
     private fun jump(position: Int, y: Int) {
         android.util.Log.i("siduri", "[siduri] jump to $position/${list.count} y=$y touch=${list.isInTouchMode}")
+        moved()
         list.setSelectionFromTop(position, y)
         list.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
             override fun onGlobalLayout() {
@@ -245,6 +261,28 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         progress.set(((list.lastVisiblePosition - list.headerViewsCount + 1).toFloat() / total).coerceIn(0f, 1f))
     }
 
+    /** Scrolling down hides the top bar, scrolling up or the beginning brings it back. */
+    private fun follow() {
+        if (!p.hideBar) return
+        val first = list.firstVisiblePosition
+        val top = list.getChildAt(0)?.top ?: return
+        val (f, t) = seen
+        seen = first to top
+        if (first == 0 && top >= list.paddingTop - ui.dp(4)) { bar(true); return }
+        if (android.os.SystemClock.uptimeMillis() < still) return
+        if (first > f || (first == f && top < t)) bar(false) else if (first < f || top > t) bar(true)
+    }
+
+    private fun bar(on: Boolean) {
+        if (on == barShown) return
+        barShown = on
+        android.util.Log.i("siduri", "[siduri] top bar ${if (on) "shown" else "hidden"}")
+        topBox.animate().translationY(if (on) 0f else -barH.toFloat()).setDuration(150).start()
+    }
+
+    /** The list moves by itself now: the bar is shown, and stays until the next scrolling. */
+    private fun moved() { still = android.os.SystemClock.uptimeMillis() + 500; bar(true) }
+
     // ---------- the text ----------
 
     private inner class Adapter(val items: List<Item>) : BaseAdapter() {
@@ -260,15 +298,12 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         override fun areAllItemsEnabled() = true
 
         override fun getView(i: Int, convert: View?, parent: ViewGroup?): View {
-            val tv = (convert as? TextView) ?: TextView(act).apply {
-                textDirection = View.TEXT_DIRECTION_RTL
-                layoutDirection = View.LAYOUT_DIRECTION_RTL
-            }
+            val tv = (convert as? PrayerText) ?: PrayerText.make(act)
             val it = items[i]
             val text = texts[i] ?: Fonts.fit(p.font, it.text).let { s -> if (s.indexOf('<') >= 0 || s.indexOf('&') >= 0) Html.fromHtml(s.replace("\n", "<br>")) else s }
                 .also { t -> texts[i] = t }
             val te = accents[i] ?: Teamim.has(text).also { h -> accents[i] = h }
-            style(tv, it.type, te)
+            PrayerText.style(tv, ui, p, it.type, te, size)
             // a space before another passage, so that two of them do not read as one
             val gap = when (it.gap) { Item.PARAGRAPH -> 0.75f; Item.SMALL_GAP -> 0.2f; else -> 0f }
             if (gap > 0f) tv.setPadding(tv.paddingLeft, tv.paddingTop + (gap * tv.textSize).toInt(), tv.paddingRight, tv.paddingBottom)
@@ -277,60 +312,13 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         }
     }
 
-    private fun style(tv: TextView, type: Char, teamim: Boolean) {
-        val t = ui.t
-        val f = if (teamim) Fonts.teamim(act, p.font) else Fonts.get(act, p.font)
-        val base = size.toFloat()
-        tv.setLineSpacing(0f, p.lineSpacing / 10f)
-        tv.background = null
-        when (type) {
-            Item.HEADER -> {
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, base * 0.95f)
-                tv.setTextColor(t.readerAccent)
-                tv.typeface = android.graphics.Typeface.create(f, android.graphics.Typeface.BOLD)
-                tv.gravity = Gravity.CENTER
-                tv.setPadding(0, ui.dp(14), 0, ui.dp(4))
-            }
-            Item.INSTRUCTION -> {
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, base * 0.72f)
-                tv.setTextColor(t.readerInstr)
-                tv.typeface = Fonts.ui(act, t.uiFont)
-                tv.gravity = Gravity.START
-                tv.setPadding(0, ui.dp(4), 0, ui.dp(4))
-                tv.setLineSpacing(0f, 1.15f)
-            }
-            Item.NOTE -> {
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, base * 0.68f)
-                tv.setTextColor(Ui.blend(t.readerText, t.readerBg, 0.35f))
-                tv.typeface = Fonts.ui(act, t.uiFont)
-                tv.gravity = Gravity.START
-                tv.setPadding(0, ui.dp(2), 0, ui.dp(2))
-                tv.setLineSpacing(0f, 1.15f)
-            }
-            Item.SPECIAL -> {
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, base)
-                tv.setTextColor(t.readerText)
-                tv.typeface = f
-                tv.gravity = Gravity.START
-                tv.background = ui.rounded(Ui.blend(t.readerBg, t.readerAccent, if (t.dark) 0.14f else 0.08f), 8)
-                tv.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4))
-            }
-            else -> {
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, base)
-                tv.setTextColor(t.readerText)
-                tv.typeface = f
-                tv.gravity = Gravity.START
-                tv.setPadding(0, ui.dp(2), 0, ui.dp(2))
-            }
-        }
-    }
-
     // ---------- moving ----------
 
-    private fun viewH() = (list.height - list.paddingTop - list.paddingBottom).coerceAtLeast(ui.dp(100))
+    /** What is seen of the text: without the bar, if it is shown (the room after the end is text too). */
+    private fun viewH() = (list.height - ui.dp(7) - (if (barShown) barH else 0)).coerceAtLeast(ui.dp(100))
     private fun by(dy: Int, smooth: Boolean = true) { if (smooth) list.smoothScrollBy(dy, 160) else list.scrollListBy(dy) }
     private fun page(dir: Int) = by(dir * (viewH() - ui.dp(36)))
-    private fun step(dir: Int) = by(dir * viewH() / 4)
+    private fun step(dir: Int) = by(dir * (list.height - list.paddingTop - list.paddingBottom).coerceAtLeast(ui.dp(100)) / 4)
 
     private fun currentSection(): Int {
         val o = opened ?: return -1
@@ -369,6 +357,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     private fun setSize(v: Int) {
         val (keep, top) = topPos()
         size = v.coerceIn(12, 48)
+        still = android.os.SystemClock.uptimeMillis() + 500
         adapter?.notifyDataSetChanged()
         list.setSelectionFromTop(keep, top)
         ui.toast("גודל אותיות $size")
@@ -551,6 +540,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     private fun setSizeQuiet(v: Int) {
         val (keep, top) = topPos()
         size = v
+        still = android.os.SystemClock.uptimeMillis() + 500
         adapter?.notifyDataSetChanged()
         list.setSelectionFromTop(keep, top)
     }

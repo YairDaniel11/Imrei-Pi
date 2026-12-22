@@ -12,6 +12,7 @@ import com.siduri.app.engine.Library
 import com.siduri.app.engine.Profile
 import com.siduri.app.engine.Rendered
 import com.siduri.app.engine.Services
+import com.siduri.app.engine.Sick
 import com.siduri.app.prayer.Tehillim
 import com.siduri.app.util.LocalDate
 import com.siduri.app.zmanim.NextTime
@@ -141,6 +142,9 @@ object Catalog {
         val dn = p.divineName
         Siddur.services.teamim = p.teamim
         Siddur.extras.teamim = p.teamim
+        val sick = Sick.names(p.sickNames)
+        Siddur.services.sick = if (p.sickOn) sick else emptyList()
+        Siddur.extras.sick = sick
         val r: Rendered?
         val title: String
         when {

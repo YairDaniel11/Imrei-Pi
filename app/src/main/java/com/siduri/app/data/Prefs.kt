@@ -31,6 +31,15 @@ class Prefs private constructor(ctx: Context) {
     var lineSpacing: Int get() = int("lineSpacing", 15); set(v) = setInt("lineSpacing", v.coerceIn(10, 25))
     var showNumbers: Boolean get() = bool("showNumbers", false); set(v) = setBool("showNumbers", v)
     var showKeys: Boolean get() = bool("showKeys", true); set(v) = setBool("showKeys", v)
+    /** The menu key is the left one of the two under the screen (Qin and most keypad phones). */
+    var menuKeyLeft: Boolean get() = bool("menuKeyLeft", true); set(v) = setBool("menuKeyLeft", v)
+    /** The top bar of a prayer goes away while scrolling down, and comes back on scrolling up. */
+    var hideBar: Boolean get() = bool("hideBar", true); set(v) = setBool("hideBar", v)
+    /** Lines that reach both sides. */
+    var justify: Boolean get() = bool("justify", false); set(v) = setBool("justify", v)
+    /** Colors (ui/PrayerText.kt) of instructions and headings, and of additions; "" = the theme's. */
+    var colorInstr: String get() = str("colorInstr", ""); set(v) = setStr("colorInstr", v)
+    var colorSpecial: String get() = str("colorSpecial", ""); set(v) = setStr("colorSpecial", v)
     var keepScreenOn: Boolean get() = bool("keepScreenOn", true); set(v) = setBool("keepScreenOn", v)
 
     // ---- prayer ----
@@ -42,6 +51,13 @@ class Prefs private constructor(ctx: Context) {
 
     /** Te'amim in the verses of the prayers: usual | all | none (engine/Teamim.kt). */
     var teamim: String get() = str("teamim", "usual"); set(v) = setStr("teamim", v)
+
+    // ---- the sick: in a file of its own, which is left out of the phone's backup (res/xml/backup_rules.xml) ----
+    private val sick: SharedPreferences = ctx.getSharedPreferences("sick", Context.MODE_PRIVATE)
+    /** Their names as typed, one in a line. */
+    var sickNames: String get() = sick.getString("names", "") ?: ""; set(v) { sick.edit().putString("names", v).apply(); changed() }
+    /** Whether they are shown in רפאנו. */
+    var sickOn: Boolean get() = bool("sickOn", true); set(v) = setBool("sickOn", v)
 
     // ---- place ----
     var cityId: String get() = str("cityId", "jerusalem"); set(v) = setStr("cityId", v)

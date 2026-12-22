@@ -10,6 +10,9 @@ class Services(private val lib: Library) {
     /** Which verses are shown with te'amim ([Teamim]). */
     @Volatile var teamim: String = Teamim.SOURCE
 
+    /** Names for the prayer for the sick in רפאנו ([Sick]); with none it is left out, as in the plugin. */
+    @Volatile var sick: List<String> = emptyList()
+
     /** Which corpus a service of the day comes from: yomtov, shabbat or weekday. */
     fun route(service: String, f: DayFlags): String {
         val fullYomTov = (f.has("pesach") || f.has("shavuot") || f.has("sukkot") || f.has("shemini_atzeret") ||
@@ -72,6 +75,7 @@ class Services(private val lib: Library) {
         val mark = if (!hasF("with_minyan")) markMinyanOnly(segs) else null
         val out = ItemList(segs.size)
         val mode = teamim
+        val sick = sick
         val pending = ArrayList<String>()
         fun flush() {
             if (pending.isEmpty()) return
@@ -87,6 +91,11 @@ class Services(private val lib: Library) {
             if (mark != null && mark.drop[i]) {
                 val note = mark.note[i]
                 if (note != null && condPasses(s.cond, hasF) && note !in pending) pending.add(note)
+                continue
+            }
+            if (sick.isNotEmpty() && Sick.TAG in s.cond) {
+                val others = s.cond.filter { it != Sick.TAG }.toTypedArray()
+                if (condPasses(others, hasF)) { flush(); out.add(Item.SPECIAL, Sick.fill(s.text, sick)) }
                 continue
             }
             flush()
