@@ -11,6 +11,9 @@ $A shell getprop ro.build.version.release
 $A logcat -c
 ver() { $A shell dumpsys package com.siduri.app | tr -d '\r' | grep -o "versionCode=[0-9]*\|versionName=.*"; }
 shot() { $A shell screencap -p /data/local/tmp/s.png && $A pull /data/local/tmp/s.png "$OUT/$1.png" >/dev/null 2>&1; }
+# a picture of the screen in the log itself, to be looked at (small: 240x320)
+see() { $A shell screencap -p /data/local/tmp/s.png; $A pull /data/local/tmp/s.png "$OUT/$1.png" >/dev/null 2>&1
+  python3 -c "import sys;from PIL import Image;Image.open(sys.argv[1]).convert('RGB').quantize(32).save(sys.argv[2],optimize=True)" "$OUT/$1.png" "$OUT/s8.png"; echo "PNG $1 $(base64 -w0 "$OUT/s8.png")"; }
 alive() { $A shell ps | grep -c com.siduri.app; }
 pid() { $A shell ps | grep com.siduri.app | head -1 | awk '{print $2}'; }
 # the main thread's stack (and the others): shows where the app is stuck
@@ -39,7 +42,7 @@ tapby() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1
 setp() { local kv k v x="<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>"
   for kv in nusach=ashkenaz teamim=all ${RESUME-resume=false} "$@"; do k=${kv%%=*}; v=${kv#*=}
     case "$v" in true|false) x="$x<boolean name=\"$k\" value=\"$v\" />";; *[!0-9]*) x="$x<string name=\"$k\">$v</string>";; *) x="$x<int name=\"$k\" value=\"$v\" />";; esac; done
-  echo "$x</map>" > "$OUT/settings.xml"; $A shell am force-stop com.siduri.app; $A shell rm -f $PREFS.bak; $A push "$OUT/settings.xml" $PREFS >/dev/null 2>&1; $A shell chmod 666 $PREFS
+  echo "$x</map>" > "$OUT/settings.xml"; $A shell am force-stop com.siduri.app; $A shell rm -f $PREFS.bak; $A push "$OUT/settings.xml" $PREFS >/dev/null 2>&1; $A shell chmod 666 $PREFS; $A shell chmod 777 ${PREFS%/*}
   $A shell am start -n com.siduri.app/.MainActivity >/dev/null 2>&1; sleep 5; key 19; }  # a key ends the touch mode of the taps
 # opens a row of the page by its words: down until it is seen, then a tap
 find() { local i; for i in 1 2 3 4 5 6 7 8 9; do tapby "$1" | grep -q tapped && { echo "  opened $1"; return; }; for j in 1 2 3 4 5; do $A shell input keyevent 20; done; done; echo "  no $1"; }
@@ -61,31 +64,31 @@ value() { $A shell cat $PREFS | tr -d '\r' | grep -o "name=\"$1\"[^/]*" | head -
 notes2() {
   step "a held key: the text goes on evenly (as on the user's phone: 240x320)"; real; scrolls
   step "a press on + and on a switch: only that row changes, the focus stays"; $A logcat -c
-  setp alert=true lineSpacing=10; item page:settings 3; find "רטט אחרי (דקות)" ; $A shell input keyevent 20; tapby "רטט אחרי (דקות): הגדלה"; key 19 1; inplace 1; texts | grep -A4 "רטט אחרי"
-  tapby "דפדוף בנגיעה"; tapby "מהירות גלילה אוטומטית: הגדלה"; tapby "שמירת ערנות"; inplace 4
+  setp alert=true lineSpacing=10; item page:settings 3; find "רטט אחרי .דקות.: הגדלה"; inplace 1; texts | grep -A4 "רטט אחרי"; value alertMinutes
+  key 20 1; key 20 1; texts | grep "\* "; key 23 2; inplace 1; key 23 2; inplace 1; texts | grep "\* "; value alertSeconds
+  find "דפדוף בנגיעה"; inplace 1; value tapPaging; find "שורת מקשים בתחתית"; value showKeys; texts | grep -A2 "שורת מקשים"
   echo "  zmanim, two days on:"; item page:zmanim 3; key 11 1; key 11 1; inplace 2; texts | head -3
   echo "  the calendar:"; item page:calendar 3; key 11 1; inplace 1; texts | head -3
-  step "the settings: the first group"; setp style=clean mode=light; item page:settings 3; texts | head -12
+  step "the settings: the first group"; setp style=clean mode=light; item page:settings 3; texts | head -12; see 80-settings
   step "line spacing: from 1 down to 0.5, then up"; item page:look 3; tapby "ריווח שורות: הקטנה"; value lineSpacing; tapby "ריווח שורות: הקטנה"; value lineSpacing; texts | grep -A2 "ריווח"; tapby "ריווח שורות: הקטנה"; value lineSpacing; for i in 1 2 3; do tapby "ריווח שורות: הגדלה"; value lineSpacing; done; inplace 1
-  for v in 5 7 10; do setp lineSpacing=$v; key 8 5; key 11 1; key 11 1; shot "81-spacing-$v"; done
-  step "a theme: its picture, back, then taken"; setp style=clean mode=light; item page:theme 3; texts | head -8; shot 82-themes
-  key 20 1; key 20 1; key 20 1; key 23 3; texts | head -20; shot 83-picture; soft 2>/dev/null; key 4 2; echo "  after back:"; value style; texts | head -2
+  for v in 5 7 10; do setp lineSpacing=$v; key 8 5; key 11 1; key 11 1; see "81-spacing-$v"; done; setp; item page:look 3; see 81-look
+  step "a theme: its picture, back, then taken"; setp style=clean mode=light; item page:theme 3; texts | head -8; see 82-themes
+  key 20 1; key 20 1; key 20 1; key 23 3; texts | head -20; see 83-picture; key 4 2; echo "  after back:"; value style; texts | head -2
   key 23 3; key 23 4; echo "  after the second press:"; value style; texts | grep "✓\|ערכת"; $A logcat -d | tr -d '\r' | grep "theme .* chosen" | tail -1
   key 20 1; key 23 3; tapby "בחירה"; echo "  by touch:"; value style
-  step "דיו: a row in focus"; for m in light dark; do setp style=dyo mode=$m; item page:settings 3; key 20 1; key 20 1; look "84-dyo-$m" colors ""; key 4 2; look "85-dyo-home-$m" colors ""; done
-  step "te'amim: the explanation is in the list"; setp style=clean mode=light; item page:settings 3; find "טעמי המקרא"; texts; key 4 1
+  step "דיו: a row in focus"; for m in light dark; do setp style=dyo mode=$m; item page:settings 3; key 20 1; key 20 1; look "84-dyo-$m" colors ""; see "84-dyo-$m"; key 4 2; key 20 1; see "85-dyo-home-$m"; done; setp style=dyo mode=light; see 85-dyo-hero
+  step "te'amim: the explanation is in the list"; setp style=clean mode=light; item page:settings 3; find "טעמי המקרא"; texts; see 87-teamim; key 4 1
   step "a reminder: vibration, sound, both"
   NOW=$($A shell date +%Y%m%d.%H%M%S | tr -d '\r')
   for al in both vibrate sound; do $A shell date -s 20270429.180000 >/dev/null; setp omerReminder=true omerAt=1262 omerAlert=$al; $A shell date -s 20270429.180205 >/dev/null
     $A shell am broadcast -a com.siduri.app.REMINDER -n com.siduri.app/.ReminderReceiver >/dev/null; sleep 4
     $A logcat -d | tr -d '\r' | grep "\[siduri\] reminder" | tail -1 | sed 's/^.*\[siduri\]/   /'; $A shell dumpsys notification | tr -d '\r' | grep -A12 "pkg=com.siduri.app" | grep -o "defaults=[^ ]*" | head -1; $A shell am force-stop com.siduri.app; done
   $A shell date -s "$NOW" >/dev/null
-  setp omerReminder=true; item page:settings 3; find "צורת התזכורת לעומר"; texts; tapby "רטט בלבד"; value omerAlert; item page:zmanim 3; key 23 2; texts | tail -14; key 4 1
-  step "אודות, and the credits in their window"; item page:about 3; texts; shot 86-about; key 23 2; texts | head -8; key 20 1; key 20 1; texts | tail -6; key 4 1
-  step "words that have no room, in every theme"; $A shell setprop log.tag.siduri.audit DEBUG; $A logcat -c
-  for st in clean night classic dyo yam zayit heres pehham hatzot yaar; do setp style=$st mode=light alert=true omerReminder=true showNumbers=true sickNames=x
-    for pg in settings look theme keys about zmanim calendar tehillim more; do item page:$pg 1; done; item page:settings 1; find "נוסח" >/dev/null; key 4 1; echo "  $st: $($A logcat -d | grep -c '\[siduri\] cut')"; done
-  $A logcat -d | tr -d '\r' | grep "\[siduri\] cut" | sed 's/^.*\[siduri\] //' | sort | uniq -c | sort -rn | head -60
+  setp omerReminder=true; item page:settings 3; find "צורת התזכורת לעומר"; texts; tapby "רטט בלבד"; value omerAlert; item page:zmanim 3; key 20 1; key 23 2; texts | tail -14; key 4 1
+  step "אודות, and the credits in their window"; item page:about 3; texts; see 86-about; key 20 1; key 23 2; texts | head -8; see 86-credits; key 20 1; key 20 1; texts | tail -6; key 4 1
+  step "words that have no room, in every theme"; $A shell setprop log.tag.siduri.audit DEBUG; echo
+  for st in clean night classic dyo yam zayit heres pehham hatzot yaar; do $A logcat -c; setp style=$st mode=light alert=true omerReminder=true showNumbers=true sickNames=x
+    for pg in settings look theme keys about zmanim calendar tehillim more; do item page:$pg 1; done; key 4 1; see "88-home-$st"; item page:settings 1; find "נוסח" >/dev/null; key 4 1; $A logcat -d | tr -d '\r' | grep "\[siduri\] cut" | sed 's/^.*\[siduri\] //' | sort | uniq -c | head -40 > "$OUT/cut.txt"; echo "  $st: $(wc -l < "$OUT/cut.txt") cut, $($A logcat -d | grep -c 'I/siduri') lines"; cat "$OUT/cut.txt"; done
   $A shell setprop log.tag.siduri.audit INFO; usual
 }
 crashes() { echo "== crashes: $($A logcat -d | grep -c 'FATAL EXCEPTION')"; $A logcat -d -v time | grep -A20 "FATAL EXCEPTION" | head -80; }
@@ -122,7 +125,7 @@ echo "-- the same with the setting on: where it was left"; RESUME=resume=true; s
 step "4 goes on, 6 goes back, up to the beginning; the arrows as before"
 setp; key 10 4; for k in 11 11 11 13 13 13 13 21 22; do key $k 2; echo "  key $k:"; at 1; done; texts | head -3
 step "the list of sections, by number: 3; then in שחרית 12, 1 alone, 4 after the list was closed and opened"
-key 12 2; texts | head -12; key 10 2; at 1; key 12 2; key 11 2; at 1; key 4 2
+key 12 2; texts | head -12; see 80-settings; key 10 2; at 1; key 12 2; key 11 2; at 1; key 4 2
 key 8 4; key 12 2; texts | head -8; key 8 0; key 9 2; at 1; key 12 2; key 8 3; at 1; key 12 2; key 9 0; key 23 2; at 1; key 4 2
 step "zmanim: 4 the next day, 6 the one before; the calendar"
 key 16 3; texts | head -3; key 11 2; texts | head -3; key 13 2; key 13 2; texts | head -3; key 4 2
