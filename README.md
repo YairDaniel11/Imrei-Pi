@@ -35,7 +35,7 @@
 ./gradlew assembleRelease        # מכין את הנתונים (דורש Node) ובונה APK
 ./gradlew testDebugUnitTest      # בדיקות: השוואה למה שסידורון מציג, טעמים, עומר, חולים, צבעים
 ```
-כל דחיפה בונה ובודקת ב-GitHub Actions, בלי להוציא גרסה. טיוטת Release פרטית (`draft-<ענף>`) עם `imrei-pi.apk` נוצרת רק בהפעלה ידנית (Run workflow) בענף שאינו main.
+כל דחיפה בונה ובודקת ב-GitHub Actions, בלי להוציא גרסה. טיוטת Release פרטית עם `imrei-pi.apk` נוצרת רק בהפעלה ידנית (Run workflow) בענף שאינו main.
 
 ## קרדיטים
 
