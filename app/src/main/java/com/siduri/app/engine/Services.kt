@@ -13,6 +13,9 @@ class Services(private val lib: Library) {
     /** Names for the prayer for the sick in רפאנו ([Sick]); with none it is left out, as in the plugin. */
     @Volatile var sick: List<String> = emptyList()
 
+    /** The day of the Omer in ערבית ([Omer]); without it the text keeps the corpus's marks, as in the plugin. */
+    @Volatile var countOmer: Boolean = true
+
     /** Which corpus a service of the day comes from: yomtov, shabbat or weekday. */
     fun route(service: String, f: DayFlags): String {
         val fullYomTov = (f.has("pesach") || f.has("shavuot") || f.has("sukkot") || f.has("shemini_atzeret") ||
@@ -32,7 +35,10 @@ class Services(private val lib: Library) {
         val tfilon = if (service == "maariv") "arvit" else service
         var segs = lib.segs("weekday/$nusach/$tfilon")?.takeIf { it.isNotEmpty() } ?: return null
         if (tfilon == "shacharit") segs = withBahab(nusach, segs, f)
-        return renderSegs(segs, f, tfilon)
+        val out = renderSegs(segs, f, tfilon)
+        if (!countOmer || tfilon != "arvit" || f.omerDay <= 0 || !f.has("omer_period")) return out
+        val page = lib.segs("omer/$nusach/${f.omerDay}") ?: return out
+        return Rendered(out.items.map { i -> Omer.fill(i.lines, page).let { if (it === i.lines) i else i.with(it) } }, out.nav)
     }
 
     // ---------- סליחות (נוסח אשכנז) ----------

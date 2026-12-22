@@ -9,6 +9,8 @@ for dir in "$ROOT/app/src/main/assets/fonts" "$ROOT/app/build/siddur/fonts"; do
   [ -d "$dir" ] || continue
   for f in "$dir"/*.ttf "$dir"/*.otf; do
     [ -f "$f" ] || continue
+    # their licences reserve the names for the unchanged fonts: these stay whole
+    case "$(basename "$f")" in EzraSIL*|KeterYG*) continue;; esac
     if pyftsubset "$f" --unicodes="$U" --layout-features='*' --notdef-outline --output-file="$f.sub" 2>/dev/null; then
       mv "$f.sub" "$f"
     else

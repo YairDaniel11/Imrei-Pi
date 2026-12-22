@@ -27,6 +27,7 @@ for (const f of ['js/calendar.js', 'js/assembler.js', 'js/render.js', 'js/servic
   }
 })('data/chunks');
 load('data/catalog.js');
+console.log('marks: %d changed, %d dropped', ...require('./marks.js').cleanMarks(chunks));
 require('./breaks.js').addBreaks(chunks);
 // the globals the plugin's loader would fill
 const put = (glob, key, v) => { const g = ctx[glob] || (ctx[glob] = {}); g[key] = v; };

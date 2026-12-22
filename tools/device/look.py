@@ -1,7 +1,7 @@
 """Reads a uiautomator dump and a screenshot of the emulator, and says in words what they show:
 texts <xml>; button <xml> <png> <label>; arrows <xml> <png> ""; fonts <dir>;
 softkeys <xml> (the captions at the bottom, from left to right); edges <xml> <png> "" (where each
-line of the prayer ends); colors <xml> <png> "" (the colors most seen)"""
+line of the prayer ends); colors <xml> <png> "" (the colors most seen); widget <xml> <png> "" (its colors)"""
 import collections, glob, hashlib, os, re, sys
 kind = sys.argv[1]
 
@@ -41,6 +41,23 @@ elif kind == "softkeys":
     low = max(a["box"][3] for a in all_ if "com.siduri" in a.get("package", ""))
     row = sorted((a["box"][0], a["box"][2], a["text"]) for a in all_ if a.get("text") and a["box"][3] >= low - 12 and a["box"][3] - a["box"][1] < 60)
     print("   at the bottom, left to right:", " | ".join("%s (%d-%d)" % (t, x0, x1) for x0, x1, t in row) or "nothing")
+elif kind == "widget":
+    from PIL import Image
+    im = Image.open(sys.argv[3]).convert("RGB")
+    all_ = list(nodes(sys.argv[2]))
+    for a in all_:
+        if a.get("resource-id") == "com.siduri.app:id/widget_root":
+            b = a["box"]
+            c = collections.Counter(im.crop(b).getdata()).most_common(300)
+            back = c[0][0]
+            ink = max((x for x, n in c if n >= 3), key=lambda x: contrast(x, back))
+            words = [n["text"] for n in all_ if n.get("text") and len(n["box"]) == 4 and b[0] <= n["box"][0] and b[1] <= n["box"][1] and n["box"][2] <= b[2] and n["box"][3] <= b[3]]
+            print("   widget %s back #%02x%02x%02x %d%%" % ((b,) + back + (100 * c[0][1] // ((b[2] - b[0]) * (b[3] - b[1])),)),
+                  "words #%02x%02x%02x contrast %.1f" % (ink + (contrast(ink, back),)),
+                  "corner #%02x%02x%02x" % im.getpixel((b[0] + 1, b[1] + 1)), "side #%02x%02x%02x" % im.getpixel((b[0] + 3, (b[1] + b[3]) // 2)), words)
+            break
+    else:
+        print("   no widget on the screen")
 elif kind in ("edges", "colors"):
     from PIL import Image
     im = Image.open(sys.argv[3]).convert("RGB")

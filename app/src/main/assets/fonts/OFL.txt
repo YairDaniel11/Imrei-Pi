@@ -1,4 +1,4 @@
-The fonts here, except the three of Culmus (HadasimCLM, Shofar, KeterYG: see CULMUS-LICENSE.txt):
+The fonts here, except the three of Culmus (HadasimCLM, Shofar, KeterYG: see CULMUS-LICENSE.txt, and Ezra SIL of SIL International: see EzraSIL-OFL.txt):
 Copyright 2016 The David Libre Project Authors (https://github.com/meirsadan/david-libre), with reserved font name "Hadash", "Gentium" and 'SIL'.
 Copyright (c) 2012, HaGilda & Mushon Zer-Aviv (http://alef.hagilda.com)
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/hebrew)

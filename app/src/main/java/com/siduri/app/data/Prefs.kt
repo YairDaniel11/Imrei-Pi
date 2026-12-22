@@ -110,6 +110,8 @@ class Prefs private constructor(ctx: Context) {
     var omerAt: Int get() = int("omerAt", -1); set(v) = setInt("omerAt", v)
 
     // ---- widgets ----
+    /** Their color: dark (as they always were) | clear | light | theme (WidgetLook). */
+    var widgetLook: String get() = str("widgetLook", "dark"); set(v) = setStr("widgetLook", v)
     fun widgetItem(id: Int): String? = p.getString("widget:$id", null)
     fun setWidgetItem(id: Int, item: String?) { p.edit().apply { if (item == null) remove("widget:$id") else putString("widget:$id", item) }.apply() }
 

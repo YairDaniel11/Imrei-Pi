@@ -18,7 +18,8 @@ class GoldenTest {
     private val golden = File("build/golden")
     private val src = DataSource { p -> File(data, p).takeIf { it.exists() }?.inputStream() }
     private val lib = Library(src, keep = 64)
-    private val services = Services(lib)
+    // the plugin shows a line of colons where the Omer is counted (see OmerTest)
+    private val services = Services(lib).apply { countOmer = false }
     private val extras = Extras(src, lib)
     private val table by lazy { FlagTable(File(data, "flags.bin").inputStream()) }
 

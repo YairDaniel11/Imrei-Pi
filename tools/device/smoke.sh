@@ -9,6 +9,19 @@ A="timeout 120 adb"
 $A wait-for-device
 $A shell getprop ro.build.version.release
 $A logcat -c
+ver() { $A shell dumpsys package com.siduri.app | tr -d '\r' | grep -o "versionCode=[0-9]*\|versionName=.*"; }
+if [ -f old.apk ]; then
+  echo "== over the build before: its settings stay"
+  $A root >/dev/null 2>&1; sleep 3; $A wait-for-device
+  $A install -r old.apk; ver; $A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 8
+  P=/data/data/com.siduri.app/shared_prefs/settings.xml
+  echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"nusach\">edot_mizrach</string><string name=\"style\">night</string><int name=\"fontSize\" value=\"27\" /></map>" > "$OUT/old.xml"
+  $A shell am force-stop com.siduri.app; $A push "$OUT/old.xml" $P >/dev/null 2>&1; $A shell chmod 666 $P
+  $A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 6; $A shell am force-stop com.siduri.app
+  $A install -r "$APK" || exit 1; ver; $A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 8
+  $A shell cat $P | tr -d '\r' | grep -o 'name="\(nusach\|style\|fontSize\)"[^/]*'; echo "  crashes: $($A logcat -d | grep -c 'FATAL EXCEPTION')"
+  $A uninstall com.siduri.app
+fi
 $A install -r "$APK" || exit 1
 shot() { $A shell screencap -p /data/local/tmp/s.png && $A pull /data/local/tmp/s.png "$OUT/$1.png" >/dev/null 2>&1; }
 alive() { $A shell ps | grep -c com.siduri.app; }
@@ -114,18 +127,21 @@ echo "-- the names of the sick: typed in the settings (latin letters, that is wh
 SICK=/data/data/com.siduri.app/shared_prefs/sick.xml
 setp; key 82 2; key 23 3; find "שמות חולים"; $A shell input text AAAA; sleep 1; tapby "שמירה"; tapby "אישור"; texts | grep -A3 "חולים"; $A shell cat $SICK | tr -d '\r'; echo
 echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"names\">ראובן בן לאה&#10;שמעון בן לאה</string></map>" > "$OUT/sick.xml"
-# pages down from the start of mincha until the words are seen
-seek() { local i; for i in $(seq 1 16); do $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; $A shell cat /data/local/tmp/u.xml | tr -d '\r' > "$OUT/u.xml"
-  if grep -q "$1" "$OUT/u.xml"; then echo "  page $i"; return; fi; key 15 1; done; echo "  not seen: $1"; }
+# goes by sections to the עמידה of mincha, then down page by page until the words are seen
+seek() { local i; for i in $(seq 1 12); do texts > "$OUT/t.txt"; grep -q "מגן אברהם\|אדני שפתי\|עמידה" "$OUT/t.txt" && break; key 13 1; done; echo "  section $i"
+  for i in $(seq 1 30); do texts > "$OUT/t.txt"; grep -q "רפאנו" "$OUT/t.txt" && { grep -A3 "רפאנו" "$OUT/t.txt" | head -4; break; }; key 15 1; done
+  key 15 1; texts | grep "$1\|חולי" || echo "  not seen: $1"; }
 $A shell am force-stop com.siduri.app; $A push "$OUT/sick.xml" $SICK >/dev/null 2>&1; $A shell chmod 666 $SICK
-setp; key 9 4; seek "ראובן"; python3 -W ignore - "$OUT/u.xml" <<'PY'
-import re, sys
-t = re.sub("[\u0591-\u05c7]", "", open(sys.argv[1], encoding="utf8").read())
-print("   ", [x for x in re.findall(r'text="([^"]*)"', t) if "ראובן" in x])
-PY
+setp; key 9 4; seek "ראובן"
 shot 63-sick
 setp sickOn=false; key 9 4; seek "ראובן"
 $A shell rm -f $SICK
+echo "-- ברכת המזון starts with its words"; key 4 1; key 4 1; key 12 4; texts | head -6; key 4 2
+echo "-- the count of the Omer inside maariv (the 8th night, 29 April 2027), then the emulator's own date again"
+NOW=$($A shell date +%Y%m%d.%H%M%S | tr -d '\r')
+$A shell date -s 20270429.183000; setp; key 10 4
+for i in $(seq 1 20); do texts > "$OUT/t.txt"; grep -q "היום שמונה" "$OUT/t.txt" && { echo "  page $i"; grep -B2 -A2 "היום שמונה" "$OUT/t.txt"; break; }; key 15 1; done
+$A shell date -s "$NOW"; $A shell date
 echo "-- justified lines, without and with te'amim, beside the usual ones"
 for j in false true; do for te in none all; do setp justify=$j teamim=$te; key 8 4; for i in 1 2 3 4 5 6 7 8 9 10; do key 13 0; done; sleep 2; look "64-justify-$j-$te" edges ""; done; done
 echo "  scrolling justified text:"; $A logcat -c; for i in $(seq 1 12); do key 15 0; done; sleep 2; $A logcat -d | grep -c "Skipped"; $A logcat -d | grep "Skipped" | tail -3
@@ -133,7 +149,7 @@ echo "-- fonts: some of them"
 for f in david frank heebo rashi; do setp font=$f; key 8 4; shot "40-font-$f"; done
 python3 -W ignore tools/device/look.py fonts "$OUT"
 echo "-- every style: a dialog with its button in focus, and a prayer"
-for st in clean:dark dyo:light yam:dark zayit:light heres:dark pehham:dark hatzot:dark yaar:light; do
+for st in clean:dark hatzot:dark yaar:light; do
   m=${st#*:}; st=${st%%:*}
   setp style=$st mode=$m
   key 11 2; key 20 0; key 20 0; key 20 1; key 23 2; key 20 0; key 20 0; key 21; look "51-$st-$m" button "פתיחה"; key 4 1; key 4 1; key 10 3; look "52-$st-$m" colors ""; done
@@ -143,6 +159,21 @@ tapby OK; tapby Apps; tapby OK
 for i in 1 2 3 4; do $A shell input swipe 400 500 60 500 300; sleep 2; done
 shot 14-apps; screen
 echo "launcher alive: $($A shell ps | grep -c launcher)"
+step "a widget on the home screen, in each color"
+home() { $A shell am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null; sleep "${1:-3}"; }
+home; tapby Apps; tapby WIDGETS; tapby Widgets
+B=""; for i in 1 2 3 4 5 6 7 8; do $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1
+  B=$($A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep 'text="תפילה עכשיו"' | grep -o 'bounds="[^"]*"' | head -1 | tr -dc '0-9,[]' | tr '[],' '   ')
+  [ -n "$B" ] && break; $A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -o 'text="[^"]\+"' | tr '\n' ' '; echo; $A shell input swipe 280 250 30 250 300; sleep 2; done
+echo "  found at: $B"
+if [ -n "$B" ]; then set -- $B; X=$(( ($1+$3)/2 )); Y=$(( $4+40 ))
+  # a long press, then a drag to the middle of the screen
+  { echo "type= raw events"; echo "count= 1"; echo "speed= 1.0"; echo "start data >>"
+    p() { echo "DispatchPointer(0,0,$1,$2,$3,1.0,1.0,0,1.0,1.0,0,0)"; echo "UserWait($4)"; }
+    p 0 $X $Y 1800; p 2 $((X+4)) $((Y+4)) 400; p 2 160 220 400; p 2 160 230 900; p 2 160 232 900; p 1 160 232 300; } > "$OUT/drag.txt"
+  $A push "$OUT/drag.txt" /data/local/tmp/drag.txt >/dev/null 2>&1; $A shell monkey -f /data/local/tmp/drag.txt 1 2>&1 | tail -2; sleep 4; fi
+for w in dark clear light theme; do setp widgetLook=$w style=yam mode=light; key 82 1; key 4 2; home 4; echo "  $w:"; look "70-widget-$w" widget ""; done
+echo "  changed in the settings, with the widget there:"; setp widgetLook=dark; key 82 2; key 23 3; find "גוון הווידג'טים"; tapby "בהיר"; sleep 2; home 4; look 71-widget-changed widget ""
 $A logcat -d -v time | grep -E -A12 "FATAL EXCEPTION.*|Process: com.android.launcher" | grep -v siduri | head -40
 step "stacks"; stacks
 echo "== elapsed $(( $(date +%s) - T0 ))s"

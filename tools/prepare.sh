@@ -26,12 +26,15 @@ rm -f "$OUT/data/omer.json"
 
 # Ezra SIL (SIL Open Font License), a font Tefilon users know.
 mkdir -p "$OUT/fonts"
-if [ ! -f "$OUT/fonts/EzraSIL.ttf" ]; then
+if [ ! -f "$OUT/fonts/EzraSIL.ttf" ] || [ ! -f "$OUT/fonts/EzraSIL-OFL.txt" ]; then
   t="$(mktemp -d)"
   if curl -fsSL --retry 3 -o "$t/ezra.zip" "https://software.sil.org/downloads/r/ezra/EzraSIL-2.51.zip" \
      && unzip -q -o "$t/ezra.zip" -d "$t/x"; then
     f="$(find "$t/x" -iname 'SILEOT.ttf' -o -iname 'EzraSIL*.ttf' | head -1)"
     [ -n "$f" ] && cp "$f" "$OUT/fonts/EzraSIL.ttf"
+    # the licence travels with the font
+    l="$(find "$t/x" -iname 'OFL*.txt' ! -iname '*FAQ*' -o -iname 'license*.txt' | head -1)"
+    [ -n "$l" ] && cp "$l" "$OUT/fonts/EzraSIL-OFL.txt" && grep -i -m4 "copyright\|reserved font" "$l" || echo "warning: no licence file with Ezra SIL" >&2
   fi
   rm -rf "$t"
   [ -f "$OUT/fonts/EzraSIL.ttf" ] && echo "font: Ezra SIL" || echo "warning: Ezra SIL not downloaded" >&2

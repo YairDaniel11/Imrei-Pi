@@ -21,6 +21,8 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
         if (p.showKeys) add(ui.choiceRow("מקש התפריט במכשיר", MENU_SIDE, p.menuKeyLeft, "כדי שכל כיתוב בשורה יהיה מעל המקש שלו") { p.menuKeyLeft = it })
         add(ui.switchRow("שורת \"מה מיוחד היום\"", p.specialLine, "יעלה ויבוא, הלל, אין תחנון…") { p.specialLine = it })
 
+        add(ui.choiceRow("גוון הווידג'טים", com.siduri.app.WidgetLook.CHOICES, p.widgetLook, "במסך הבית, לכולם יחד") { p.widgetLook = it })
+
         c.addView(ui.header("תפילה"))
         add(ui.choiceRow("נוסח", NUSACHIM, p.nusach) { p.nusach = it })
         add(ui.choiceRow("שם ה׳", DivineName.CHOICES, p.divineName) { p.divineName = it })

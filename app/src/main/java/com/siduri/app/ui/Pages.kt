@@ -148,11 +148,22 @@ class AboutPage(act: MainActivity) : ListPage(act, "אודות") {
         c.addView(ui.note("סידור לאנדרואיד, גם לטלפונים עם מקשים ולאנדרואיד 4.4. עובד בלי אינטרנט."))
         c.addView(ui.header("מקשים בתפילה"))
         c.addView(ui.note("▲▼ גלילה · 2/8 דף · 4/6 קטע קודם והבא · 5 או תפריט: רשימת הקטעים · * # גודל אותיות · 0 גלילה אוטומטית · 1 לתחילה · חזרה יוצא"))
-        c.addView(ui.header("מקורות"))
-        c.addView(ui.note("נוסחי התפילה וכללי ההוספות לפי הימים: תוסף \"סידורון\" לאוצריא (Y-PLONI/siduron_plugin)."))
-        c.addView(ui.note("תהילים: Sefaria, תנ\"ך עם טעמי המקרא (נחלת הכלל)."))
-        c.addView(ui.note("טעמי המקרא בפסוקי התפילות: \"מקרא על פי המסורה\", ויקיטקסט, דרך Sefaria, ברישיון CC BY-SA. הרעיון ומפת פסוקי דזמרה: תוסף סידורון."))
-        c.addView(ui.note("זמני היום: KosherJava Zmanim (LGPL)."))
-        c.addView(ui.note("גופנים: David Libre, Frank Ruhl Libre, Noto Serif Hebrew, Noto Rashi Hebrew, Miriam Libre, Arimo, Alef, Heebo, Assistant, Rubik, Ezra SIL, ברישיון SIL OFL; הדסים, שופר וכתר (Yoram Gnat, פרויקט Culmus), ברישיון GPL עם חריגת גופנים."))
+        c.addView(ui.header("קרדיטים"))
+        for (l in CREDITS) c.addView(ui.note(l))
+    }
+
+    private companion object {
+        /** The same as in README.md, in short. */
+        val CREDITS = listOf(
+            "האפליקציה התחילה כפורק של Imrei-Pi (github.com/tp-yp/Imrei-Pi). רוב הקוד נכתב מחדש, וחלקים ממנו נשארו.",
+            "נוסחי התפילה וכללי ההוספות לפי הימים: \"סידורון\", תוסף לאוצריא (github.com/Y-PLONI/siduron_plugin). המקורות שלו: אפליקציית \"תפילון\", smart-siddur של RefaelGamliel וספריית אוצריא.",
+            "לוח השנה העברי: hebcal, ברישיון GPLv2, בזמן הבנייה.",
+            "תהילים: תנ\"ך עם טעמי המקרא (tanach.us), דרך Sefaria, נחלת הכלל.",
+            "טעמי המקרא בפסוקי התפילות: \"מקרא על פי המסורה\", ויקיטקסט, דרך Sefaria, ברישיון CC BY-SA. נבחרו רק הפסוקים שבתפילה.",
+            "זמני היום: KosherJava Zmanim, ברישיון LGPL 2.1.",
+            "גופנים ברישיון SIL OFL 1.1: David Libre (Ismar David, Meir Sadan ואחרים), Frank Ruhl Libre (Yanek Iontef), Noto Serif Hebrew (Monotype), Noto Rashi Hebrew (Borys Kosmynka), Ezra SIL (SIL International), Miriam Libre (Michal Sahar), Arimo (Steve Matteson), Alef (HaGilda, Mushon Zer-Aviv), Heebo (Oded Ezer), Assistant (Ben Nathan, Paul Hunt), Rubik (Hubert and Fischer).",
+            "גופנים ברישיון GPL 2 עם חריגת גופנים: הדסים, שופר וכתר (Yoram Gnat, פרויקט Culmus).",
+        )
     }
 }
+

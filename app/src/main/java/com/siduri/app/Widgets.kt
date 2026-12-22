@@ -12,6 +12,7 @@ import android.view.View
 import android.widget.RemoteViews
 import com.siduri.app.data.Prefs
 import com.siduri.app.prayer.Tehillim
+import com.siduri.app.ui.Theme
 import com.siduri.app.ui.Themes
 import com.siduri.app.ui.Ui
 import com.siduri.app.zmanim.Place
@@ -21,6 +22,21 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.concurrent.thread
+
+/** The colors of the widgets: the background and how much of it is seen (0 to 255), the title and the small lines. */
+class WidgetLook(val back: Int, val alpha: Int, val title: Int, val sub: Int) {
+    companion object {
+        val CHOICES = listOf("dark" to "כהה", "clear" to "שקוף", "light" to "בהיר", "theme" to "לפי סגנון האפליקציה")
+
+        fun of(id: String, t: Theme): WidgetLook = when (id) {
+            // the wallpaper is seen through it, and is dimmed so that the words are read also on a white one
+            "clear" -> WidgetLook(0xFF000000.toInt(), 0x99, 0xFFFFFFFF.toInt(), 0xFFF5EEDF.toInt())
+            "light" -> WidgetLook(0xFFFFFFFF.toInt(), 0xF2, 0xFF141210.toInt(), 0xFF4A443B.toInt())
+            "theme" -> WidgetLook(t.surface, 0xFF, t.text, t.sub)
+            else -> WidgetLook(0xFF141210.toInt(), 0xF2, 0xFFFFFFFF.toInt(), 0xCCF2E6CF.toInt())
+        }
+    }
+}
 
 /** What a widget shows: a small label, a title, a line under it, and what a tap opens. */
 class WidgetView(val label: String, val title: String, val sub: String, val open: String)
@@ -73,6 +89,12 @@ object Widgets {
     fun update(ctx: Context, m: AppWidgetManager, kind: String, id: Int) {
         val v = runCatching { view(ctx, kind, id) }.getOrElse { WidgetView("", "אמרי פי", "", "now") }
         val rv = RemoteViews(ctx.packageName, R.layout.widget)
+        val look = look(ctx)
+        rv.setInt(R.id.widget_back, "setColorFilter", look.back)
+        rv.setInt(R.id.widget_back, "setImageAlpha", look.alpha)
+        rv.setTextColor(R.id.widget_title, look.title)
+        rv.setTextColor(R.id.widget_label, look.sub)
+        rv.setTextColor(R.id.widget_sub, look.sub)
         rv.setTextViewText(R.id.widget_label, v.label)
         rv.setViewVisibility(R.id.widget_label, if (v.label.isEmpty()) View.GONE else View.VISIBLE)
         rv.setTextViewText(R.id.widget_title, v.title)
@@ -81,6 +103,13 @@ object Widgets {
         val pi = PendingIntent.getActivity(ctx, 1000 + id, MainActivity.intentFor(ctx, v.open), Reminders.pendingFlags())
         rv.setOnClickPendingIntent(R.id.widget_root, pi)
         m.updateAppWidget(id, rv)
+    }
+
+    private fun look(ctx: Context): WidgetLook {
+        val p = Prefs.get(ctx)
+        val dark = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val night = p.mode == "sun" && p.widgetLook == "theme" && runCatching { Day.now(p).current == Siddur.MAARIV }.getOrDefault(false)
+        return WidgetLook.of(p.widgetLook, Themes.resolve(p.style, p.mode, night, dark))
     }
 
     private fun view(ctx: Context, kind: String, id: Int): WidgetView {
