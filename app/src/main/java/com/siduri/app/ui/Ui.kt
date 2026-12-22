@@ -388,7 +388,7 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
         }
         if (onDismiss != null) d.setOnDismissListener { onDismiss() }
         d.show()
-        if (Audit.on) panel.postDelayed({ Audit.cut("window ${t.style} $title", panel) }, 300)
+        if (Audit.on) Audit.page("window ${t.style} $title", panel)
         return d
     }
 

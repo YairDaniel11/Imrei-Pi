@@ -16,7 +16,7 @@ class LookPage(act: MainActivity) : ListPage(act, "גופן וצבעים") {
         val frame = super.build() as LinearLayout
         // under the title bar and its line, above the rows that scroll
         frame.addView(sample(), 2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-            (act.resources.displayMetrics.heightPixels * (if (ui.small) 0.31f else 0.36f)).toInt()))
+            (act.resources.displayMetrics.heightPixels * 0.36f).toInt()))
         frame.addView(View(act).apply { setBackgroundColor(ui.t.line) }, 3, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(1)))
         return frame
     }

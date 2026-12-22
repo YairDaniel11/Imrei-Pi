@@ -205,13 +205,14 @@ class AboutPage(act: MainActivity) : ListPage(act, "אודות") {
 
         /** The same as in README.md, in short. */
         val CREDITS = listOf(
-            "הקוד" to "האפליקציה התחילה כפורק של Imrei-Pi (github.com/tp-yp/Imrei-Pi). רוב הקוד נכתב מחדש, וחלקים ממנו נשארו.",
-            "נוסחי התפילה" to "נוסחי התפילה וכללי ההוספות לפי הימים: \"סידורון\", תוסף לאוצריא (github.com/Y-PLONI/siduron_plugin). המקורות שלו: אפליקציית \"תפילון\", smart-siddur של RefaelGamliel וספריית אוצריא.",
-            "תהילים" to "תנ\"ך עם טעמי המקרא (tanach.us), דרך Sefaria, נחלת הכלל.",
+            // an address or a Latin name has a line of its own: beside Hebrew its brackets change places
+            "הקוד" to "האפליקציה התחילה כפורק של Imrei-Pi. רוב הקוד נכתב מחדש, וחלקים ממנו נשארו.\ngithub.com/tp-yp/Imrei-Pi",
+            "נוסחי התפילה" to "נוסחי התפילה וכללי ההוספות לפי הימים: \"סידורון\", תוסף לאוצריא.\ngithub.com/Y-PLONI/siduron_plugin\nהמקורות שלו: אפליקציית \"תפילון\", ספריית אוצריא וסידור של RefaelGamliel.\nsmart-siddur",
+            "תהילים" to "תנ\"ך עם טעמי המקרא, דרך Sefaria, נחלת הכלל.\ntanach.us",
             "טעמי המקרא" to "בפסוקי התפילות: \"מקרא על פי המסורה\", ויקיטקסט, דרך Sefaria, ברישיון CC BY-SA. נבחרו רק הפסוקים שבתפילה.",
-            "לוח השנה והזמנים" to "לוח השנה העברי: hebcal, ברישיון GPLv2, בזמן הבנייה. זמני היום: KosherJava Zmanim, ברישיון LGPL 2.1.",
-            "גופנים ברישיון SIL OFL 1.1" to "David Libre (Ismar David, Meir Sadan ואחרים), Frank Ruhl Libre (Yanek Iontef), Noto Serif Hebrew (Monotype), Noto Rashi Hebrew (Borys Kosmynka), Ezra SIL (SIL International), Miriam Libre (Michal Sahar), Arimo (Steve Matteson), Alef (HaGilda, Mushon Zer-Aviv), Heebo (Oded Ezer), Assistant (Ben Nathan, Paul Hunt), Rubik (Hubert and Fischer).",
-            "גופנים ברישיון GPL 2 עם חריגת גופנים" to "הדסים, שופר וכתר (Yoram Gnat, פרויקט Culmus).",
+            "לוח השנה והזמנים" to "לוח השנה העברי, בזמן הבנייה, ברישיון GPLv2: hebcal.\nזמני היום, ברישיון LGPL 2.1: KosherJava Zmanim.",
+            "גופנים ברישיון SIL OFL 1.1" to "David Libre: Ismar David, Meir Sadan…\nFrank Ruhl Libre: Yanek Iontef\nNoto Serif Hebrew: Monotype\nNoto Rashi Hebrew: Borys Kosmynka\nEzra SIL: SIL International\nMiriam Libre: Michal Sahar\nArimo: Steve Matteson\nAlef: HaGilda, Mushon Zer-Aviv\nHeebo: Oded Ezer\nAssistant: Ben Nathan, Paul Hunt\nRubik: Hubert and Fischer",
+            "גופנים ברישיון GPL 2 עם חריגת גופנים" to "הדסים, שופר וכתר. מאת Yoram Gnat, פרויקט Culmus.",
         )
     }
 }

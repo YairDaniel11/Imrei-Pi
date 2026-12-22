@@ -176,7 +176,7 @@ class MainActivity : Activity() {
         audit(page, old)
     }
 
-    private fun audit(page: Page, v: View) { if (Audit.on) v.post { Audit.cut("${page.javaClass.simpleName} ${ui.t.style}", v) } }
+    private fun audit(page: Page, v: View) { if (Audit.on) Audit.page("${page.javaClass.simpleName} ${ui.t.style}", v) }
 
     private fun showTop(focus: Any? = null) {
         val page = top() ?: return

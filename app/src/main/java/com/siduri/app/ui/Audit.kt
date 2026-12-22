@@ -12,6 +12,9 @@ import android.widget.TextView
 object Audit {
     val on: Boolean by lazy { Log.isLoggable("siduri.audit", Log.DEBUG) }
 
+    /** The whole of a page, once it has settled. */
+    fun page(where: String, v: View) { v.postDelayed({ if (v.isShown) Log.i("siduri", "[siduri] audit $where: ${cut(where, v)}") }, 400) }
+
     fun cut(where: String, v: View): Int {
         var n = 0
         if (v is TextView && v.visibility == View.VISIBLE && v.text.isNotEmpty()) {

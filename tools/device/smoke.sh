@@ -71,8 +71,8 @@ notes2() {
   echo "  the calendar:"; item page:calendar 3; key 11 1; inplace 1; texts | head -3
   step "the settings: the first group"; setp style=clean mode=light; item page:settings 3; texts | head -12; see 80-settings
   step "line spacing: from 1 down to 0.5, then up"; item page:look 3; tapby "ריווח שורות: הקטנה"; value lineSpacing; tapby "ריווח שורות: הקטנה"; value lineSpacing; texts | grep -A2 "ריווח"; tapby "ריווח שורות: הקטנה"; value lineSpacing; for i in 1 2 3; do tapby "ריווח שורות: הגדלה"; value lineSpacing; done; inplace 1
-  for v in 5 7 10; do setp lineSpacing=$v; key 8 5; key 11 1; key 11 1; see "81-spacing-$v"; done; setp; item page:look 3; see 81-look
-  step "a theme: its picture, back, then taken"; setp style=clean mode=light; item page:theme 3; texts | head -8; see 82-themes
+  for v in 5 7 10; do setp lineSpacing=$v; key 8 5; key 11 1; key 11 1; see "81-spacing-$v"; done; setp; item page:look 3; see 81-look; setp style=classic mode=light; item page:settings 3; see 81-classic; item page:about 3; key 20 1; key 20 1; see 81-about-2
+  step "a theme: its picture, back, then taken"; setp style=clean mode=light; item page:theme 3; texts | head -8; see 82-themes; key 20 1; key 20 1; key 20 1; key 20 1; key 20 1; see 82-themes-2; item page:theme 3
   key 20 1; key 20 1; key 20 1; key 23 3; texts | head -20; see 83-picture; key 4 2; echo "  after back:"; value style; texts | head -2
   key 23 3; key 23 4; echo "  after the second press:"; value style; texts | grep "✓\|ערכת"; $A logcat -d | tr -d '\r' | grep "theme .* chosen" | tail -1
   key 20 1; key 23 3; tapby "בחירה"; echo "  by touch:"; value style
@@ -85,10 +85,10 @@ notes2() {
     $A logcat -d | tr -d '\r' | grep "\[siduri\] reminder" | tail -1 | sed 's/^.*\[siduri\]/   /'; $A shell dumpsys notification | tr -d '\r' | grep -A12 "pkg=com.siduri.app" | grep -o "defaults=[^ ]*" | head -1; $A shell am force-stop com.siduri.app; done
   $A shell date -s "$NOW" >/dev/null
   setp omerReminder=true; item page:settings 3; find "צורת התזכורת לעומר"; texts; tapby "רטט בלבד"; value omerAlert; item page:zmanim 3; key 20 1; key 23 2; texts | tail -14; key 4 1
-  step "אודות, and the credits in their window"; item page:about 3; texts; see 86-about; key 20 1; key 23 2; texts | head -8; see 86-credits; key 20 1; key 20 1; texts | tail -6; key 4 1
+  step "אודות, and the credits in their window"; item page:about 3; texts; see 86-about; key 20 1; key 23 2; texts | head -8; see 86-credits; key 20 1; key 20 1; key 20 1; key 20 1; see 86-credits-2; key 20 1; key 20 1; texts | tail -6; key 4 1
   step "words that have no room, in every theme"; $A shell setprop log.tag.siduri.audit DEBUG; echo
   for st in clean night classic dyo yam zayit heres pehham hatzot yaar; do $A logcat -c; setp style=$st mode=light alert=true omerReminder=true showNumbers=true sickNames=x
-    for pg in settings look theme keys about zmanim calendar tehillim more; do item page:$pg 1; done; key 4 1; see "88-home-$st"; item page:settings 1; find "נוסח" >/dev/null; key 4 1; $A logcat -d | tr -d '\r' | grep "\[siduri\] cut" | sed 's/^.*\[siduri\] //' | sort | uniq -c | head -40 > "$OUT/cut.txt"; echo "  $st: $(wc -l < "$OUT/cut.txt") cut, $($A logcat -d | grep -c 'I/siduri') lines"; cat "$OUT/cut.txt"; done
+    for pg in settings look theme keys about zmanim calendar tehillim more; do item page:$pg 1; done; key 4 1; see "88-home-$st"; item page:settings 1; find "נוסח" >/dev/null; key 4 1; $A logcat -d | tr -d '\r' | grep "\[siduri\] cut" | sed 's/^.*\[siduri\] //' | sort | uniq -c | head -40 > "$OUT/cut.txt"; echo "  $st: $(wc -l < "$OUT/cut.txt") cut, $($A logcat -d | grep -c 'siduri. audit') pages and windows looked at"; cat "$OUT/cut.txt"; done
   $A shell setprop log.tag.siduri.audit INFO; usual
 }
 crashes() { echo "== crashes: $($A logcat -d | grep -c 'FATAL EXCEPTION')"; $A logcat -d -v time | grep -A20 "FATAL EXCEPTION" | head -80; }

@@ -31,7 +31,6 @@ class ThemePage(act: MainActivity) : ListPage(act, "ערכת נושא") {
         val own = Ui(act, t, p.showKeys, p.menuKeyLeft)
         val r = t.radius.coerceAtMost(16)
         val card = own.vertical().apply {
-            setPadding(own.dp(14), own.dp(11), own.dp(14), own.dp(11))
             // the ring of the focus is of the page the card lies on, around the colors of the theme
             background = StateListDrawable().apply {
                 val rest = InsetDrawable(own.rounded(t.bg, r, 1, ui.t.sub), ui.dp(5))
@@ -39,6 +38,8 @@ class ThemePage(act: MainActivity) : ListPage(act, "ערכת נושא") {
                 addState(intArrayOf(android.R.attr.state_pressed), LayerDrawable(arrayOf(InsetDrawable(own.rounded(t.focusFill, r), ui.dp(5)))))
                 addState(intArrayOf(), rest)
             }
+            // after the background, which brings a padding of its own
+            setPadding(own.dp(16), own.dp(11), own.dp(16), own.dp(13))
         }
         val head = own.horizontal()
         head.addView(own.text(name, own.titleSp, t.text, bold = true, lines = 2), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
