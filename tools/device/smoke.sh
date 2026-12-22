@@ -44,6 +44,17 @@ step "menu: settings"; key 82 2; screen; key 23 3; shot 10-settings; screen
 step "settings: style → night"; key 23 2; key 20; key 23 3; shot 11-night; screen; key 4 2
 step "key 1: shacharit"; key 8 4; shot 12-shacharit; screen; key 4 2
 step "key 0: the prayer of now"; key 7 4; shot 13-now; screen; key 4 2
+step "launcher: the list of all apps, down to the app's icon (an old launcher crashed there)"
+$A shell am start -a android.intent.action.MAIN -c android.intent.category.HOME; sleep 4
+# tap a view by its text or description, found with uiautomator
+tapby() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1
+  local b; b=$($A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" | grep -o 'bounds="[^"]*"' | head -1 | tr -dc '0-9,[]' | tr '[],' '   ')
+  set -- $b; [ $# -ge 4 ] && { $A shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); echo "  tapped $*"; } || echo "  not found"; sleep 3; }
+tapby OK; tapby Apps; tapby OK
+for i in 1 2 3 4; do $A shell input swipe 400 500 60 500 300; sleep 2; done
+shot 14-apps; screen
+echo "launcher alive: $($A shell ps | grep -c launcher)"
+$A logcat -d -v time | grep -E -A12 "FATAL EXCEPTION.*|Process: com.android.launcher" | grep -v siduri | head -40
 step "stacks"; stacks
 echo "== elapsed $(( $(date +%s) - T0 ))s"
 echo "== crashes"

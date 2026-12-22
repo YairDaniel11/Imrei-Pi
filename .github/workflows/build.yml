@@ -31,6 +31,11 @@ jobs:
       # lint runs on release builds and fails on calls to APIs newer than Android 4.4
       - name: Build APK
         run: ./gradlew assembleRelease --console=plain
+      # what the launcher gets as the app's icon on each Android version (PNG below 8.0)
+      - name: Icon in the APK
+        run: |
+          AAPT2=$(ls -d $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
+          $AAPT2 dump resources app/build/outputs/apk/release/app-release.apk | grep -A12 "mipmap/ic_launcher" | head -20
       - name: Lint report
         if: failure()
         run: cat app/build/intermediates/lint_intermediate_text_report/*/*/lint-results*.txt 2>/dev/null | head -200 || true
