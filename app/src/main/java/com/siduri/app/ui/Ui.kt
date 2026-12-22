@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
 import android.text.InputType
 import android.text.TextUtils
@@ -57,13 +58,45 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true) {
         if (strokeDp > 0) setStroke(dp(strokeDp), stroke)
     }
 
-    /** Background with a visible focus ring and a pressed state. */
-    fun selectable(fill: Int, radiusDp: Int = 10): Drawable = StateListDrawable().apply {
+    /** Background with a visible focus and a pressed state. */
+    fun selectable(fill: Int, radiusDp: Int = t.radius): Drawable = StateListDrawable().apply {
         addState(intArrayOf(android.R.attr.state_focused),
             if (t.focusRing) rounded(t.focusFill, radiusDp, 3, accent) else rounded(t.focusFill, radiusDp))
         addState(intArrayOf(android.R.attr.state_pressed), rounded(if (t.focusRing) blend(fill, accent, 0.28f) else t.focusFill, radiusDp))
-        addState(intArrayOf(android.R.attr.state_selected), rounded(blend(fill, accent, 0.20f), radiusDp))
+        addState(intArrayOf(android.R.attr.state_selected), resting(blend(fill, accent, 0.20f), radiusDp))
+        addState(intArrayOf(), resting(fill, radiusDp))
+    }
+
+    /** A row that has no focus: a card, an outline, or only a line under it. */
+    private fun resting(fill: Int, radiusDp: Int): Drawable = when (t.rows) {
+        "outline" -> rounded(fill, radiusDp, 1, t.line)
+        "line" -> LayerDrawable(arrayOf<Drawable>(ColorDrawable(t.line), ColorDrawable(fill))).apply { setLayerInset(1, 0, 0, 0, dp(1)) }
+        else -> rounded(fill, radiusDp)
+    }
+
+    /**
+     * Focus as a ring around a control that keeps its own color [fill]: the ring in the text
+     * color, a gap in the page's color, then the control. Seen in every theme, also when
+     * the control has the accent color and the focus of the rows is the accent too.
+     */
+    private fun ringed(fill: Int, radiusDp: Int = t.radius): Drawable = LayerDrawable(arrayOf<Drawable>(
+        rounded(t.text, radiusDp), rounded(t.bg, (radiusDp - 3).coerceAtLeast(0)), rounded(fill, (radiusDp - 5).coerceAtLeast(0)))).apply {
+        dp(3).let { setLayerInset(1, it, it, it, it) }
+        dp(5).let { setLayerInset(2, it, it, it, it) }
+    }
+
+    /** Buttons: the text keeps its color in every state, because the fill stays under it. */
+    fun buttonBg(fill: Int, radiusDp: Int = t.radius): Drawable = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_focused), ringed(fill, radiusDp))
+        addState(intArrayOf(android.R.attr.state_pressed), rounded(blend(fill, t.bg, 0.25f), radiusDp))
         addState(intArrayOf(), rounded(fill, radiusDp))
+    }
+
+    /** Text fields and rows with a color of their own: the focus is a thick outline, never a fill. */
+    fun outlined(fill: Int, radiusDp: Int = t.radius): Drawable = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_focused), rounded(fill, radiusDp, 3, accentText()))
+        addState(intArrayOf(android.R.attr.state_pressed), rounded(fill, radiusDp, 3, accentText()))
+        addState(intArrayOf(), rounded(fill, radiusDp, 1, t.line))
     }
 
     // ---------- basic views ----------
@@ -108,9 +141,8 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true) {
     /** A button: plain (tonal) or primary (filled with the accent). */
     fun button(label: String, primary: Boolean = false, key: String? = null, onClick: () -> Unit): TextView =
         text(label, bodySp, if (primary) onAccent else t.text, bold = true, lines = 1).apply {
-            if (!primary) setTextColor(stateColor(t.text))
             gravity = Gravity.CENTER
-            background = selectable(if (primary) accent else blend(t.surface, t.text, 0.06f), 12)
+            background = buttonBg(if (primary) accent else blend(t.surface, t.text, if (t.dark) 0.14f else 0.09f))
             setPadding(dp(12), dp(8), dp(12), dp(8))
             minHeight = dp(42)
             focusable(this, key ?: "btn:$label", onClick)
@@ -121,7 +153,9 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true) {
         text(glyph, if (small) 18f else 20f, t.text, bold = true, lines = 1).apply {
             setTextColor(stateColor(t.text))
             gravity = Gravity.CENTER
-            background = selectable(blend(t.surface, t.text, 0.06f), 12)
+            // "›" and "‹" are mirrored inside Hebrew text and would point the wrong way
+            textDirection = View.TEXT_DIRECTION_LTR
+            background = selectable(blend(t.surface, t.text, if (t.dark) 0.14f else 0.09f))
             minWidth = dp(44); minHeight = dp(42)
             setPadding(dp(6), dp(4), dp(6), dp(4))
             contentDescription = description
@@ -140,20 +174,24 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true) {
 
     // ---------- rows ----------
 
-    /** A list row: title, optional second line, optional value at the end. Focusable when it has an action. */
-    fun row(title: CharSequence, sub: String? = null, value: String? = null, key: String? = null, onClick: (() -> Unit)? = null): LinearLayout {
+    /**
+     * A list row: title, optional second line, optional value at the end. Focusable when it has an action.
+     * [tone]: title and value bold in this color, also while the row has the focus.
+     */
+    fun row(title: CharSequence, sub: String? = null, value: String? = null, key: String? = null, tone: Int? = null, onClick: (() -> Unit)? = null): LinearLayout {
+        fun paint(v: TextView, normal: Int) = if (tone == null) inRow(v, normal) else v
         val r = horizontal().apply {
-            background = selectable(t.surface, 12)
+            background = if (tone == null) selectable(t.surface) else outlined(t.surface)
             setPadding(dp(padH), dp(if (small) 7 else 9), dp(padH), dp(if (small) 7 else 9))
             minimumHeight = dp(48)
         }
         val col = vertical()
         col.isDuplicateParentStateEnabled = true
-        col.add(inRow(text(title, bodySp, t.text, lines = 2), t.text))
-        if (!sub.isNullOrBlank()) col.add(inRow(text(sub, subSp, t.sub, lines = 3), t.sub))
+        col.add(paint(text(title, bodySp, tone ?: t.text, bold = tone != null, lines = 2), t.text))
+        if (!sub.isNullOrBlank()) col.add(paint(text(sub, subSp, t.sub, lines = 3), t.sub))
         r.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (!value.isNullOrBlank()) {
-            r.addView(inRow(text(value, subSp + 0.5f, accentText(), bold = true, lines = 2), accentText()).apply {
+            r.addView(paint(text(value, if (tone == null) subSp + 0.5f else bodySp, tone ?: accentText(), bold = true, lines = 2), accentText()).apply {
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
                 maxWidth = dp(160)
                 setPadding(dp(8), 0, 0, 0)
@@ -168,7 +206,8 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true) {
         val r = row(title, sub, null, key ?: "sw:$title") { onToggle(!on) }
         val pill = text(if (on) "פועל" else "כבוי", subSp, if (on) onAccent else t.sub, bold = true, lines = 1).apply {
             gravity = Gravity.CENTER
-            background = rounded(if (on) accent else blend(t.surface, t.text, 0.10f), 14)
+            // outlined: on some themes the focused row has the accent color too
+            background = if (on) rounded(accent, 14, 1, onAccent) else rounded(blend(t.surface, t.text, 0.10f), 14)
             setPadding(dp(10), dp(3), dp(10), dp(3))
             minWidth = dp(52)
         }
@@ -189,7 +228,7 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true) {
     /** A number with − and + buttons (both reachable with the arrows). */
     fun stepperRow(title: String, value: String, sub: String? = null, onMinus: () -> Unit, onPlus: () -> Unit): LinearLayout {
         val r = horizontal().apply {
-            background = rounded(t.surface, 12)
+            background = resting(t.surface, t.radius)
             setPadding(dp(padH), dp(6), dp(padH - 4), dp(6))
             minimumHeight = dp(52)
         }
@@ -356,14 +395,29 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true) {
         return dialog(title, list, "שמירה", { onDone(state); true })
     }
 
-    /** A text field dialog. [ok] returns false to keep the dialog open. */
+    /**
+     * A text field dialog. [ok] returns false to keep the dialog open.
+     * [digits]: letters or digits may be typed, so a button switches the keypad between them.
+     */
     fun input(title: String, initial: String, hint: String = "", multiline: Boolean = false, numeric: Boolean = false,
-              help: String? = null, ok: (String) -> Boolean): Dialog {
+              help: String? = null, okLabel: String = "שמירה", digits: Boolean = false, ok: (String) -> Boolean): Dialog {
         val col = vertical()
         val e = edit(initial, hint, multiline, numeric)
         col.add(e)
+        if (digits) {
+            var on = false
+            lateinit var b: TextView
+            b = button("להקלדת מספרים (123)", key = "dlg:digits") {
+                on = !on
+                e.inputType = if (on) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT
+                e.setSelection(e.text.length)
+                b.text = if (on) "להקלדת אותיות (אבג)" else "להקלדת מספרים (123)"
+                e.requestFocus()
+            }
+            col.add(b, top = 6)
+        }
         if (help != null) col.add(note(help))
-        val d = dialog(title, col, "שמירה", { ok(e.text.toString()) })
+        val d = dialog(title, col, okLabel, { ok(e.text.toString()) })
         e.requestFocus()
         if (!multiline) e.setOnEditorActionListener { _, a, _ ->
             if (a == EditorInfo.IME_ACTION_DONE) { if (ok(e.text.toString())) d.dismiss(); true } else false
@@ -379,7 +433,7 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true) {
         setHintTextColor(t.sub)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, bodySp)
         textDirection = View.TEXT_DIRECTION_RTL
-        background = selectable(t.surface, 10)
+        background = outlined(t.surface)
         setPadding(dp(10), dp(8), dp(10), dp(8))
         inputType = when {
             numeric -> InputType.TYPE_CLASS_NUMBER
@@ -420,6 +474,13 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true) {
         h.requestFocus(); h.selectAll()
         return d
     }
+
+    /** Any number of minutes, up to [max]. */
+    fun minutes(title: String, initial: Int, max: Int, help: String? = null, onPick: (Int) -> Unit): Dialog =
+        input(title, if (initial > 0) initial.toString() else "", "דקות", numeric = true, help = help, okLabel = "אישור") { s ->
+            val n = s.trim().toIntOrNull()
+            if (n == null || n !in 0..max) { toast("מספר דקות בין 0 ל-$max"); false } else { onPick(n); true }
+        }
 
     fun confirm(title: String, message: String, okLabel: String, onOk: () -> Unit): Dialog =
         dialog(title, note(message), okLabel, { onOk(); true })

@@ -33,7 +33,7 @@ import kotlin.concurrent.thread
  *
  * Keys: ▲▼ scroll, 2/8 a page, 4/6 (◀▶) the previous or next section, 5 or OK the list of
  * sections, * and # the size of the letters, 0 automatic scrolling, 1 the beginning,
- * menu: everything else. Back leaves the prayer.
+ * menu: the sections too (on a touch screen, by the settings, with auto scroll). Back leaves the prayer.
  */
 class ReaderPage(act: MainActivity, private val id: String, private val section: String?) : Page(act) {
     private var opened: Catalog.Opened? = null
@@ -84,6 +84,11 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         sectionView = ui.text("", ui.subSp + 0.5f, t.sub, lines = 1).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
         bar.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(sectionView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // a touch screen has no menu key
+        if (Device.touch(act)) bar.addView(ui.iconButton(if (Device.prayerMenu(act, p) == "menu") "תפריט" else "קטעים", "קטעים ותפריט", "reader:menu") { menu() }.apply {
+            isFocusable = false; setTextSize(TypedValue.COMPLEX_UNIT_SP, ui.subSp + 1); setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4))
+        },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = ui.dp(6) })
         frame.addView(bar)
         progress = ProgressLine(act, t.line, t.readerAccent)
         frame.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(3)))
@@ -260,7 +265,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
             }
             val it = items[i]
-            val text = texts[i] ?: it.text.let { s -> if (s.indexOf('<') >= 0 || s.indexOf('&') >= 0) Html.fromHtml(s.replace("\n", "<br>")) else s }
+            val text = texts[i] ?: Fonts.fit(p.font, it.text).let { s -> if (s.indexOf('<') >= 0 || s.indexOf('&') >= 0) Html.fromHtml(s.replace("\n", "<br>")) else s }
                 .also { t -> texts[i] = t }
             val te = accents[i] ?: Teamim.has(text).also { h -> accents[i] = h }
             style(tv, it.type, te)
@@ -493,23 +498,15 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
 
     override fun onBack(): Boolean { stopAuto(); return false }
 
+    /**
+     * The menu key, and the menu button of a touch screen: the sections at once, or with automatic
+     * scrolling beside them ([Device.prayerMenu]). Letters, font and the alert are in the settings.
+     */
     private fun menu() {
+        if (Device.prayerMenu(act, p) == "sections") { sections(); return }
         val items = listOf(
             "קטעים" to { sections() },
             (if (auto) "עצירת הגלילה" else "גלילה אוטומטית") to { if (auto) stopAuto() else startAuto() },
-            (if (p.alert) "כיבוי שמירת הערנות" else "שמירת ערנות (רטט)") to {
-                val on = !p.alert
-                p.alert = on
-                ui.toast(if (on) "רטט אחרי ${p.alertMinutes} דקות בלי לחיצה" else "שמירת הערנות כבויה")
-            },
-            "הגדלת האותיות (#)" to { setSize(size + 2) },
-            "הקטנת האותיות (*)" to { setSize(size - 2) },
-            "גופן" to {
-                val fs = Fonts.available(act)
-                ui.choose("גופן", fs.map { it.label }, fs.indexOfFirst { it.id == p.font }) { i -> p.font = fs[i].id }
-            },
-            "לתחילת התפילה" to { list.setSelection(0) },
-            "הגדרות" to { act.go("page:settings") },
         )
         ui.choose("תפריט", items.map { it.first }) { i -> items[i].second() }
     }

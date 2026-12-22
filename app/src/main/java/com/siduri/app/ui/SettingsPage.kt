@@ -31,6 +31,7 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
         add(ui.switchRow("תפילה במניין", p.withMinyan, "כבוי: בלי קדיש, קדושה וחזרת הש״ץ") { p.withMinyan = it })
         add(ui.switchRow("נוסח לאישה", p.female) { p.female = it })
         add(ui.choiceRow("פורים", PURIM, p.purimDate) { p.purimDate = it })
+        add(ui.choiceRow("חלוקת התהילים היומי", com.siduri.app.prayer.Tehillim.MODES, p.tehillimMode) { p.tehillimMode = it })
         add(ui.switchRow("המשך מהמקום שעצרתי", p.resume, "כל תפילה נפתחת איפה שהפסקת באותו יום") { p.resume = it })
         add(ui.switchRow("מסך דולק בזמן תפילה", p.keepScreenOn) { p.keepScreenOn = it })
 
@@ -41,6 +42,7 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
         }
 
         c.addView(ui.header("מקשים ומגע"))
+        if (Device.touch(act)) add(ui.choiceRow("תפריט בתוך התפילה", PRAYER_MENU, Device.prayerMenu(act, p)) { p.prayerMenu = it })
         add(ui.choiceRow("מקשי עוצמת הקול", VOLUME, if (p.volumeKeys == "scroll") "speed" else p.volumeKeys) { p.volumeKeys = it })
         add(ui.stepperRow("מהירות גלילה אוטומטית", p.scrollSpeed.toString(), "0 מתחיל ועוצר, ▲▼ משנים בזמן הגלילה", { p.scrollSpeed = p.scrollSpeed - 1 }, { p.scrollSpeed = p.scrollSpeed + 1 }))
         add(ui.switchRow("דפדוף בנגיעה", p.tapPaging, "נגיעה למעלה או למטה במסך מדפדפת") { p.tapPaging = it })
@@ -54,14 +56,33 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
             if (it) ZmanimPage.askNotifications(act)
             Reminders.schedule(act)
         })
-        if (p.omerReminder) add(ui.choiceRow("מתי", OMER_AFTER, p.omerAfter, "אחרי צאת הכוכבים") { p.omerAfter = it; Reminders.schedule(act) })
+        if (p.omerReminder) add(ui.row("מתי", if (p.omerAt < 0) "אחרי צאת הכוכבים" else "ולא לפני צאת הכוכבים", omerLabel(), "ch:מתי") { omerTime() })
+
+        c.addView(ui.header("התפילות שלי"))
+        add(ui.row("ניהול התפילות שלי", "צפייה, הוספה, עריכה, סדר ומחיקה", null, "s:mine") { act.push(MineEditPage(act)) })
 
         c.addView(ui.header("עוד"))
-        add(ui.row("התפילות שלי", null, null, "s:mine") { act.go("page:mine") })
         add(ui.row("אודות", null, null, "s:about") { act.push(AboutPage(act)) })
     }
 
+    private fun omerLabel() = if (p.omerAt >= 0) "בשעה ${p.omerAt / 60}:%02d".format(p.omerAt % 60)
+        else OMER_AFTER.firstOrNull { it.first == p.omerAfter }?.second ?: "${p.omerAfter} דקות אחרי"
+
+    /** When to remind of the Omer: a free hour or number of minutes first, then the common ones. */
+    private fun omerTime() {
+        val free = listOf("הזנת שעה חופשית", "הזנת דקות אחרי צאת הכוכבים")
+        val at = if (p.omerAt >= 0) 0 else OMER_AFTER.indexOfFirst { it.first == p.omerAfter }.let { if (it < 0) 1 else it + 2 }
+        ui.choose("מתי", free + OMER_AFTER.map { it.second }, at) { i ->
+            when (i) {
+                0 -> ui.timePicker("באיזו שעה?", if (p.omerAt >= 0) p.omerAt else 21 * 60) { p.omerAt = it; Reminders.schedule(act) }
+                1 -> ui.minutes("כמה דקות אחרי צאת הכוכבים?", p.omerAfter, 600) { p.omerAfter = it; Reminders.schedule(act) }
+                else -> { p.omerAfter = OMER_AFTER[i - 2].first; Reminders.schedule(act) }
+            }
+        }
+    }
+
     companion object {
+        val PRAYER_MENU = listOf("sections" to "קטעים ישר", "menu" to "קטעים וגלילה אוטומטית")
         val NUSACHIM = listOf("sfard" to "ספרד", "ashkenaz" to "אשכנז", "edot_mizrach" to "עדות המזרח")
         val PURIM = listOf("fourteenth" to "י״ד אדר (רוב המקומות)", "fifteenth" to "ט״ו אדר (ירושלים)", "both" to "י״ד וט״ו (ספק מוקפות)")
         val VOLUME = listOf("page" to "דפדוף", "speed" to "גלילה אוטומטית ומהירותה", "off" to "עוצמת קול רגילה")

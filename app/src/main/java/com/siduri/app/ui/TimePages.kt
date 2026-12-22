@@ -17,7 +17,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** The zmanim of a day, with a reminder before any of them. 4/6 move a day. */
+/** The zmanim of a day, with a reminder before any of them. ◀ ▶ and 4/6 move a day. */
 class ZmanimPage(act: MainActivity, private var date: LocalDate? = null) : Page(act) {
     override fun build(): View {
         val place = Place.from(p)
@@ -26,25 +26,32 @@ class ZmanimPage(act: MainActivity, private var date: LocalDate? = null) : Page(
         val head = (if (today) "היום, " else "") + ZmanimCalc.hebrewDate(d, place.israel)
         val prev = ui.iconButton("›", "יום קודם", "z:prev") { move(-1) }
         val next = ui.iconButton("‹", "יום הבא", "z:next") { move(1) }
-        val (frame, c) = ui.page("זמני היום", "$head · ${place.name}", { back() }, listOf(prev, next), Triple("תזכורת", "4/6 יום", "חזרה"))
+        // the city on a line of its own at the top; it is chosen in the settings only
+        val (frame, c) = ui.page("זמני היום", "${place.name}\n$head", { back() }, listOf(prev, next), Triple("תזכורת", "▶ ◀ יום", "חזרה"))
         val info = ZmanimCalc.dayInfo(d, place.israel)
         if (info.isNotEmpty()) c.addView(ui.note(info))
         val fmt = SimpleDateFormat("H:mm", Locale.US).apply { timeZone = place.timeZone }
         val now = System.currentTimeMillis()
         var focus: View? = null
-        for (z in ZmanimCalc.zmanim(d, place)) {
+        val list = ZmanimCalc.zmanim(d, place)
+        // the nearest time still ahead: bold, in red
+        soon = if (today) list.filter { it.time.time > now }.minByOrNull { it.time.time }?.time?.time ?: 0L else 0L
+        for (z in list) {
+            val near = z.time.time == soon
             val r = p.reminderFor(z.key.name)
             val sub = r?.let { if (it == 0) "תזכורת בזמן" else "תזכורת $it דקות לפני" }
-            val row = ui.row(z.key.label, sub, fmt.format(z.time), "z:${z.key}") { remind(z.key.name, z.key.label) }
-            if (today && focus == null && z.time.time > now) { focus = row; row.isSelected = true }
+            val row = ui.row(z.key.label, sub, fmt.format(z.time), "z:${z.key}", if (near) ui.t.soon else null) { remind(z.key.name, z.key.label) }
+            if (near && focus == null) focus = row
             c.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = ui.dp(3) })
         }
-        c.addView(ui.header("מקום"))
-        c.addView(ui.row("עיר", "הזמנים מחושבים לפי העיר, בלי GPS", place.name, "z:city") { chooseCity(act, ui) })
-        c.addView(ui.note("לחיצה על זמן מוסיפה תזכורת לפניו בכל יום."))
+        c.addView(ui.note("לחיצה על זמן מוסיפה תזכורת לפניו בכל יום. את העיר בוחרים בהגדרות."))
         focus?.let { f -> f.post { f.requestFocus() } }
         return frame
     }
+
+    /** The time marked as the nearest, in milliseconds (0 on another day). */
+    private var soon = 0L
+    override fun onResume() { if (soon in 1..System.currentTimeMillis()) act.rebuild(this) }
 
     private fun move(n: Int) {
         val place = Place.from(p)
@@ -55,18 +62,26 @@ class ZmanimPage(act: MainActivity, private var date: LocalDate? = null) : Page(
     private fun remind(key: String, label: String) {
         val opts = listOf<Int?>(null, 0, 5, 10, 15, 20, 30, 45, 60)
         val names = opts.map { if (it == null) "בלי תזכורת" else if (it == 0) "בזמן" else "$it דקות לפני" }
-        ui.choose("תזכורת: $label", names, opts.indexOf(p.reminderFor(key))) { i ->
-            p.setReminder(key, opts[i])
-            if (opts[i] != null) askNotifications(act)
+        val cur = p.reminderFor(key)
+        fun set(m: Int?) {
+            p.setReminder(key, m)
+            if (m != null) askNotifications(act)
             Reminders.schedule(act)
+        }
+        // first in the list: any number of minutes
+        val at = opts.indexOf(cur)
+        val free = if (at < 0) "זמן אחר: $cur דקות לפני" else "הזנת זמן חופשית"
+        ui.choose("תזכורת: $label", listOf(free) + names, at + 1) { i ->
+            if (i == 0) ui.minutes("כמה דקות לפני?", cur ?: 0, 600) { set(it) } else set(opts[i - 1])
         }
     }
 
     override fun onKey(e: KeyEvent): Boolean {
         val first = e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0
         when (e.keyCode) {
-            KeyEvent.KEYCODE_6 -> { if (first) move(1); return true }
-            KeyEvent.KEYCODE_4 -> { if (first) move(-1); return true }
+            // as the arrows on the screen: left is the next day, right the one before
+            KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_DPAD_LEFT -> { if (first) move(1); return true }
+            KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_DPAD_RIGHT -> { if (first) move(-1); return true }
         }
         return false
     }
@@ -91,7 +106,7 @@ class ZmanimPage(act: MainActivity, private var date: LocalDate? = null) : Page(
     }
 }
 
-/** A Hebrew month, a row a day, with holidays and the parasha. 4/6 move a month; OK shows the day's zmanim. */
+/** A Hebrew month, a row a day, with holidays and the parasha. ◀ ▶ and 4/6 move a month; OK shows the day's zmanim. */
 class CalendarPage(act: MainActivity) : Page(act) {
     /** Any day in the month shown. */
     private var anchor: LocalDate? = null
@@ -108,7 +123,7 @@ class CalendarPage(act: MainActivity) : Page(act) {
         val title = f.formatMonth(first) + " " + f.formatHebrewNumber(first.jewishYear % 1000)
         val prev = ui.iconButton("›", "חודש קודם", "c:prev") { move(start.minusDays(1)) }
         val next = ui.iconButton("‹", "חודש הבא", "c:next") { move(start.plusDays(days)) }
-        val (frame, c) = ui.page(title, null, { back() }, listOf(prev, next), Triple("זמנים", "4/6 חודש", "חזרה"))
+        val (frame, c) = ui.page(title, null, { back() }, listOf(prev, next), Triple("זמנים", "▶ ◀ חודש", "חזרה"))
         var focus: View? = null
         for (i in 0 until days) {
             val d = start.plusDays(i)
@@ -132,13 +147,14 @@ class CalendarPage(act: MainActivity) : Page(act) {
 
     override fun onKey(e: KeyEvent): Boolean {
         val first = e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0
-        if (e.keyCode != KeyEvent.KEYCODE_4 && e.keyCode != KeyEvent.KEYCODE_6) return false
+        val ahead = e.keyCode == KeyEvent.KEYCODE_6 || e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+        if (!ahead && e.keyCode != KeyEvent.KEYCODE_4 && e.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return false
         if (first) {
             val place = Place.from(p)
             val a = anchor ?: todayAt(place)
             val jc = ZmanimCalc.jewishCalendar(a, place.israel)
             val d1 = a.minusDays(jc.jewishDayOfMonth - 1)
-            move(if (e.keyCode == KeyEvent.KEYCODE_6) d1.plusDays(jc.daysInJewishMonth) else d1.minusDays(1))
+            move(if (ahead) d1.plusDays(jc.daysInJewishMonth) else d1.minusDays(1))
         }
         return true
     }

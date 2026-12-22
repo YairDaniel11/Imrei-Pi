@@ -7,6 +7,7 @@ import com.siduri.app.Catalog
 import com.siduri.app.MainActivity
 import com.siduri.app.data.Mine
 import com.siduri.app.prayer.Tehillim
+import com.siduri.app.util.Gematria
 
 /** A page of rows under a title bar, with soft keys at the bottom. */
 abstract class ListPage(act: MainActivity, private val title: String) : Page(act) {
@@ -23,38 +24,35 @@ abstract class ListPage(act: MainActivity, private val title: String) : Page(act
     fun add(c: LinearLayout, v: View) = c.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = ui.dp(3) })
 }
 
-/** Tehillim: the day's portion, where you stopped, a chapter by number, the five books, קי״ט by letters. */
+/**
+ * Tehillim: the day's portion, where you stopped, the whole book, one chapter (by number or by
+ * letters), and the five books. The letters of קי״ט are the sections of that chapter, and the
+ * daily division is in the settings.
+ */
 class TehillimPage(act: MainActivity) : ListPage(act, "תהילים") {
     override fun fill(c: LinearLayout) {
-        val day = act.day()
-        val today = runCatching { Tehillim.today(day, p.tehillimMode).first }.getOrDefault("")
-        add(c, ui.row("תהילים היומי", today, null, "t:today") { act.open("teh:today") })
+        val today = runCatching { Tehillim.today(act.day(), p.tehillimMode).first }.getOrDefault("")
+        add(c, ui.row("תהילים יומי", today, null, "t:today") { act.open("teh:today") })
         add(c, ui.row("המשך מהמקום שעצרת", "פרק ${Tehillim.hebNum(p.tehillimLast)}", null, "t:cont") { act.open("teh:all") })
-        add(c, ui.row("פרק לפי מספר", "מקלידים מספר מ-1 עד 150", null, "t:num") {
-            ui.input("איזה פרק?", "", "1 עד 150", numeric = true) { s ->
-                val n = s.trim().toIntOrNull()
-                if (n == null || n !in 1..150) { ui.toast("מספר פרק בין 1 ל-150"); false }
+        add(c, ui.row("ספר התהילים", "מההתחלה", null, "t:all") { act.open("teh:all", "פרק א") })
+        add(c, ui.row("פרק מסוים", "לפי מספר או אותיות", null, "t:num") {
+            ui.input("איזה פרק?", "", "113 או קיג", okLabel = "פתיחה", digits = true) { s ->
+                val n = Gematria.parse(s)
+                if (n == null || n !in 1..150) { ui.toast("פרק בין 1 ל-150, או בין א ל-קנ"); false }
                 else { act.open("teh:ch:$n"); true }
             }
         })
-        add(c, ui.row("ספר תהילים מההתחלה", null, null, "t:all") { act.open("teh:all", "פרק א") })
         c.addView(ui.header("חמשת הספרים"))
         val names = listOf("ראשון", "שני", "שלישי", "רביעי", "חמישי")
         val ranges = listOf("א–מא", "מב–עב", "עג–פט", "צ–קו", "קז–קנ")
         for (b in 1..5) add(c, ui.row("ספר ${names[b - 1]}", "פרקים ${ranges[b - 1]}", null, "t:b$b") { act.open("teh:book:$b") })
-        c.addView(ui.header("פרק קי״ט לפי אותיות"))
-        add(c, ui.row("בחירת אות", "לשם, לעילוי נשמה ולרפואה", null, "t:119") {
-            val letters = Tehillim.LETTERS.map { it.toString() }
-            ui.choose("אות", letters) { i -> act.open("teh:ch:119", "אות ${letters[i]}") }
-        })
-        c.addView(ui.header("חלוקה יומית"))
-        add(c, ui.choiceRow("התהילים היומי", Tehillim.MODES, p.tehillimMode) { p.tehillimMode = it })
     }
 }
 
-/** All the other prayers and blessings, by category. */
+/** All the other prayers and blessings: those of the user first, then by category. */
 class MorePage(act: MainActivity) : ListPage(act, "עוד תפילות וברכות") {
     override fun fill(c: LinearLayout) {
+        add(c, ui.row("התפילות שלי", null, null, "x:mine") { act.go("page:mine") })
         val items = com.siduri.app.Siddur.extras.items
         items.groupBy { it.category }.forEach { (cat, list) ->
             c.addView(ui.header(cat))
@@ -67,33 +65,55 @@ class MorePage(act: MainActivity) : ListPage(act, "עוד תפילות וברכ�
     }
 }
 
-/** Prayers the user writes: add, open, change, remove. */
+/** The prayers of the user, to read only. They are added and changed in the settings ([MineEditPage]). */
 class MinePage(act: MainActivity) : ListPage(act, "התפילות שלי") {
     override val keys get() = Triple("פתיחה", "", "חזרה")
     override fun fill(c: LinearLayout) {
-        add(c, ui.row("＋ הוספת תפילה או קטע", "שורה שמתחילה ב-# היא כותרת", null, "mine:add") { edit(null) })
         val all = Mine.all(act)
-        if (all.isEmpty()) c.addView(ui.note("עוד לא הוספת תפילות. אפשר להוסיף תפילה לשלום, לפרנסה, לרפואה, או כל קטע שאומרים בקביעות."))
-        all.forEach { e ->
-            add(c, ui.row(e.title, e.text.lineSequence().firstOrNull { it.isNotBlank() }?.take(60), null, "mine:${e.id}") {
-                val acts = listOf("פתיחה", "עריכה", "מחיקה")
-                ui.choose(e.title, acts) { i ->
-                    when (i) {
-                        0 -> act.open("mine:${e.id}")
-                        1 -> edit(e)
-                        else -> ui.confirm("מחיקה", "למחוק את \"${e.title}\"? אי אפשר לבטל.", "מחיקה") {
-                            Mine.remove(act, e.id); act.rebuild(this)
-                        }
-                    }
+        if (all.isEmpty()) c.addView(ui.note("עוד אין כאן תפילות. מוסיפים אותן בהגדרות, תחת \"התפילות שלי\"."))
+        all.forEach { e -> add(c, ui.row(e.title, firstLine(e), null, "mine:${e.id}") { act.open("mine:${e.id}") }) }
+    }
+
+    companion object {
+        fun firstLine(e: Mine.Entry): String? = e.text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.trimStart('#')?.trim()?.take(60)
+    }
+}
+
+/** The user's prayers in the settings: add, open, change, move in the list, remove. */
+class MineEditPage(act: MainActivity) : ListPage(act, "ניהול התפילות שלי") {
+    override fun fill(c: LinearLayout) {
+        add(c, ui.row("＋ הוספת תפילה חדשה", null, null, "mine:add") { edit(null) })
+        val all = Mine.all(act)
+        c.addView(ui.note(if (all.isEmpty()) "עוד לא הוספת תפילות. אפשר להוסיף כל תפילה או קטע שאומרים בקביעות." else "לחיצה על תפילה: צפייה, עריכה, שינוי מקום ומחיקה."))
+        all.forEachIndexed { at, e ->
+            add(c, ui.row("${at + 1}. ${e.title}", MinePage.firstLine(e), null, "mine:${e.id}") {
+                val acts = ArrayList<Pair<String, () -> Unit>>()
+                acts += "צפייה" to { act.open("mine:${e.id}") }
+                acts += "עריכה" to { edit(e) }
+                if (all.size > 1) acts += "שינוי המקום ברשימה" to { move(all, at) }
+                acts += "מחיקה" to {
+                    ui.confirm("מחיקה", "למחוק את \"${e.title}\"? אי אפשר לבטל.", "מחיקה") { Mine.remove(act, e.id); act.rebuild(this) }
+                    Unit
                 }
+                ui.choose(e.title, acts.map { it.first }) { i -> acts[i].second() }
             })
         }
     }
 
+    /** One pick puts the prayer in its new place, however long the list is. */
+    private fun move(all: List<Mine.Entry>, from: Int) {
+        val others = all.filterIndexed { i, _ -> i != from }
+        val places = listOf("ראשונה ברשימה") + others.map { "אחרי: ${it.title}" }
+        ui.choose("איפה תופיע \"${all[from].title}\"?", places, from) { to ->
+            Mine.move(act, all[from].id, to)
+            act.rebuild(this)
+        }
+    }
+
     private fun edit(e: Mine.Entry?) {
-        ui.input("שם", e?.title ?: "", "למשל: תפילה לפרנסה") { title ->
+        ui.input("שם התפילה", e?.title ?: "", "למשל: תפילה לפרנסה", okLabel = "המשך") { title ->
             if (title.isBlank()) { ui.toast("צריך שם"); false } else {
-                ui.input(title.trim(), e?.text ?: "", "הטקסט", multiline = true) { text ->
+                ui.input(title.trim(), e?.text ?: "", "הטקסט", multiline = true, help = "שורה שמתחילה ב-# היא כותרת") { text ->
                     if (text.isBlank()) { ui.toast("צריך טקסט"); false } else {
                         Mine.put(act, Mine.Entry(e?.id ?: Mine.newId(), title.trim(), text.trim()))
                         act.rebuild(this); true
@@ -127,12 +147,12 @@ class AboutPage(act: MainActivity) : ListPage(act, "אודות") {
         c.addView(ui.text("אמרי פי $v", ui.titleSp, ui.t.text, bold = true).apply { setPadding(ui.dp(ui.padH), ui.dp(8), ui.dp(ui.padH), ui.dp(4)) })
         c.addView(ui.note("סידור לאנדרואיד, גם לטלפונים עם מקשים ולאנדרואיד 4.4. עובד בלי אינטרנט."))
         c.addView(ui.header("מקשים בתפילה"))
-        c.addView(ui.note("▲▼ גלילה · 2/8 דף · 4/6 קטע קודם והבא · 5 רשימת הקטעים · * # גודל אותיות · 0 גלילה אוטומטית · 1 לתחילה · חזרה יוצא"))
+        c.addView(ui.note("▲▼ גלילה · 2/8 דף · 4/6 קטע קודם והבא · 5 או תפריט: רשימת הקטעים · * # גודל אותיות · 0 גלילה אוטומטית · 1 לתחילה · חזרה יוצא"))
         c.addView(ui.header("מקורות"))
         c.addView(ui.note("נוסחי התפילה וכללי ההוספות לפי הימים: תוסף \"סידורון\" לאוצריא (Y-PLONI/siduron_plugin)."))
         c.addView(ui.note("תהילים: Sefaria, תנ\"ך עם טעמי המקרא (נחלת הכלל)."))
         c.addView(ui.note("טעמי המקרא בפסוקי התפילות: \"מקרא על פי המסורה\", ויקיטקסט, דרך Sefaria, ברישיון CC BY-SA. הרעיון ומפת פסוקי דזמרה: תוסף סידורון."))
         c.addView(ui.note("זמני היום: KosherJava Zmanim (LGPL)."))
-        c.addView(ui.note("גופנים: David Libre, Frank Ruhl Libre, Noto Serif Hebrew, Alef, Ezra SIL, ברישיון SIL OFL."))
+        c.addView(ui.note("גופנים: David Libre, Frank Ruhl Libre, Noto Serif Hebrew, Noto Rashi Hebrew, Miriam Libre, Arimo, Alef, Heebo, Assistant, Rubik, Ezra SIL, ברישיון SIL OFL; הדסים, שופר וכתר (Yoram Gnat, פרויקט Culmus), ברישיון GPL עם חריגת גופנים."))
     }
 }

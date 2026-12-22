@@ -29,44 +29,52 @@ data class Theme(
     val tiles: Boolean = false,
     /** The menus' typeface: "sans" or "serif" (a bundled Hebrew font). */
     val uiFont: String = "sans",
+    /** The time that comes next, in the list of the day's times. */
+    val soon: Int,
+    /** Corners of rows, buttons and cards, in dp. */
+    val radius: Int = 12,
+    /** Rows without focus: "card" (filled), "outline", or "line" (a line under each). */
+    val rows: String = "card",
+    /** The card of the present prayer filled with the accent, not only tinted by it. */
+    val heroSolid: Boolean = false,
 )
 
 object Themes {
     private fun c(v: Long) = v.toInt()
 
     val CLEAN_LIGHT = Theme("clean", false,
-        bg = c(0xFFFFFFFF), surface = c(0xFFF1F4F8), text = c(0xFF14213D), sub = c(0xFF4A5568), line = c(0xFFD9DEE7),
+        bg = c(0xFFFFFFFF), surface = c(0xFFF1F4F8), text = c(0xFF14213D), sub = c(0xFF4A5568), line = c(0xFFC3CBD8),
         accent = c(0xFF1D4ED8), onAccent = c(0xFFFFFFFF), focusRing = true, focusFill = c(0xFFEAF0FF), focusText = c(0xFF14213D),
-        barBg = c(0xFF14213D), barText = c(0xFFFFFFFF),
+        barBg = c(0xFF14213D), barText = c(0xFFFFFFFF), soon = c(0xFFB3121D),
         readerBg = c(0xFFFFFFFF), readerText = c(0xFF111111), readerInstr = c(0xFF8A5A00), readerAccent = c(0xFF1D4ED8))
     val CLEAN_DARK = Theme("clean", true,
-        bg = c(0xFF0F1420), surface = c(0xFF1A2233), text = c(0xFFE8ECF4), sub = c(0xFFA7B0C0), line = c(0xFF2A3447),
-        accent = c(0xFF7AA7FF), onAccent = c(0xFF0F1420), focusRing = true, focusFill = c(0xFF1F3156), focusText = c(0xFFFFFFFF),
-        barBg = c(0xFF000000), barText = c(0xFF7AA7FF),
-        readerBg = c(0xFF0F1420), readerText = c(0xFFE8ECF4), readerInstr = c(0xFFE8B86A), readerAccent = c(0xFF7AA7FF))
+        bg = c(0xFF0B101B), surface = c(0xFF222D45), text = c(0xFFF4F7FD), sub = c(0xFFC6CFDF), line = c(0xFF4D5C7A),
+        accent = c(0xFF8FB6FF), onAccent = c(0xFF0B101B), focusRing = true, focusFill = c(0xFF2C4680), focusText = c(0xFFFFFFFF),
+        barBg = c(0xFF000000), barText = c(0xFF8FB6FF), soon = c(0xFFFF9A90),
+        readerBg = c(0xFF0B101B), readerText = c(0xFFF4F7FD), readerInstr = c(0xFFF2C67E), readerAccent = c(0xFF8FB6FF))
 
-    val NIGHT_DARK = Theme("night", true,
-        bg = c(0xFF121212), surface = c(0xFF1E1E1E), text = c(0xFFF2F2F2), sub = c(0xFFB8B8B8), line = c(0xFF2E2E2E),
-        accent = c(0xFFF2B33D), onAccent = c(0xFF121212), focusRing = false, focusFill = c(0xFFF2B33D), focusText = c(0xFF121212),
-        barBg = c(0xFF000000), barText = c(0xFFF2B33D),
-        readerBg = c(0xFF121212), readerText = c(0xFFEDE6D6), readerInstr = c(0xFFF2B33D), readerAccent = c(0xFFF2B33D))
     val NIGHT_LIGHT = Theme("night", false,
-        bg = c(0xFFFFF8EC), surface = c(0xFFF6EAD2), text = c(0xFF1C1C1C), sub = c(0xFF5A4E3C), line = c(0xFFE3D3B2),
-        accent = c(0xFF9A5B00), onAccent = c(0xFFFFFFFF), focusRing = false, focusFill = c(0xFFF2B33D), focusText = c(0xFF121212),
-        barBg = c(0xFF1C1C1C), barText = c(0xFFF2B33D),
-        readerBg = c(0xFFFFF8EC), readerText = c(0xFF1C1C1C), readerInstr = c(0xFF8A5200), readerAccent = c(0xFF9A5B00))
+        bg = c(0xFFFFF8EC), surface = c(0xFFF6EAD2), text = c(0xFF1C1C1C), sub = c(0xFF5A4E3C), line = c(0xFFCDB98F),
+        accent = c(0xFF8A5200), onAccent = c(0xFFFFFFFF), focusRing = false, focusFill = c(0xFFF2B33D), focusText = c(0xFF121212),
+        barBg = c(0xFF1C1C1C), barText = c(0xFFF2B33D), soon = c(0xFFB3121D),
+        readerBg = c(0xFFFFF8EC), readerText = c(0xFF1C1C1C), readerInstr = c(0xFF8A5200), readerAccent = c(0xFF8A5200))
+    val NIGHT_DARK = Theme("night", true,
+        bg = c(0xFF0E0E0E), surface = c(0xFF2B2B2B), text = c(0xFFFFFFFF), sub = c(0xFFD2D2D2), line = c(0xFF5E5E5E),
+        accent = c(0xFFF7BE50), onAccent = c(0xFF121212), focusRing = false, focusFill = c(0xFFF7BE50), focusText = c(0xFF121212),
+        barBg = c(0xFF000000), barText = c(0xFFF7BE50), soon = c(0xFFFF9A90),
+        readerBg = c(0xFF0E0E0E), readerText = c(0xFFF7F1E4), readerInstr = c(0xFFF7BE50), readerAccent = c(0xFFF7BE50))
 
     val CLASSIC_LIGHT = Theme("classic", false,
-        bg = c(0xFFF6EFE0), surface = c(0xFFEDE3CC), text = c(0xFF2B1B12), sub = c(0xFF5C4632), line = c(0xFFD8C9A8),
+        bg = c(0xFFF6EFE0), surface = c(0xFFEDE3CC), text = c(0xFF2B1B12), sub = c(0xFF5C4632), line = c(0xFFC3B189),
         accent = c(0xFF7A1F2B), onAccent = c(0xFFFFFFFF), focusRing = false, focusFill = c(0xFF7A1F2B), focusText = c(0xFFFFFFFF),
-        barBg = c(0xFF7A1F2B), barText = c(0xFFFFFFFF),
+        barBg = c(0xFF7A1F2B), barText = c(0xFFFFFFFF), soon = c(0xFFB3001B),
         readerBg = c(0xFFFBF6EA), readerText = c(0xFF2B1B12), readerInstr = c(0xFF7A1F2B), readerAccent = c(0xFF7A1F2B),
         tiles = true, uiFont = "serif")
     val CLASSIC_DARK = Theme("classic", true,
-        bg = c(0xFF1E1712), surface = c(0xFF2A2019), text = c(0xFFEFE3CC), sub = c(0xFFC2B095), line = c(0xFF43352A),
-        accent = c(0xFFE8A3AA), onAccent = c(0xFF1E1712), focusRing = false, focusFill = c(0xFF8E2A37), focusText = c(0xFFFFFFFF),
-        barBg = c(0xFF5E1621), barText = c(0xFFFFFFFF),
-        readerBg = c(0xFF1E1712), readerText = c(0xFFEFE3CC), readerInstr = c(0xFFE8A3AA), readerAccent = c(0xFFE8A3AA),
+        bg = c(0xFF17100B), surface = c(0xFF38291F), text = c(0xFFF8EDD9), sub = c(0xFFD9C8AE), line = c(0xFF6E5847),
+        accent = c(0xFFF3B3B9), onAccent = c(0xFF17100B), focusRing = false, focusFill = c(0xFFF3B3B9), focusText = c(0xFF17100B),
+        barBg = c(0xFF4A0F18), barText = c(0xFFFFFFFF), soon = c(0xFFFF8A80),
+        readerBg = c(0xFF17100B), readerText = c(0xFFF8EDD9), readerInstr = c(0xFFF3B3B9), readerAccent = c(0xFFF3B3B9),
         tiles = true, uiFont = "serif")
 
     val STYLES = listOf("clean" to "נקי", "night" to "לילה", "classic" to "מסורתי")

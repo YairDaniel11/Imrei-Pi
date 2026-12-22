@@ -1,5 +1,7 @@
 package com.siduri.app.ui
 
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -21,6 +23,16 @@ import com.siduri.app.zmanim.ZmanimCalc
 class HomePage(act: MainActivity) : Page(act) {
     private class Entry(val id: String, val title: String, val sub: String? = null)
     private var builtFor: String = ""
+    private var nextAt = 0L
+    private fun stamp(d: Day) = d.current + d.day + d.untilLabel
+
+    /** The next time has passed while the page is seen: it shows the one after it. */
+    private val main = Handler(Looper.getMainLooper())
+    private val turn = Runnable { onResume() }
+    private fun waitForNext() {
+        main.removeCallbacks(turn)
+        main.postDelayed(turn, (nextAt - System.currentTimeMillis() + 500).coerceIn(1000L, 3600_000L))
+    }
 
     private fun entries(day: Day): List<Entry> {
         val out = ArrayList<Entry>()
@@ -37,7 +49,6 @@ class HomePage(act: MainActivity) : Page(act) {
         out += Entry("x:asher_yatzar", "אשר יצר")
         out += Entry("x:tefilat_haderech", "תפילת הדרך")
         out += Entry("page:more", "עוד תפילות וברכות")
-        if (com.siduri.app.data.Mine.all(act).isNotEmpty()) out += Entry("page:mine", "התפילות שלי")
         out += Entry("page:zmanim", "זמני היום", day.place.name)
         out += Entry("page:calendar", "לוח שנה")
         out += Entry("page:settings", "הגדרות")
@@ -49,7 +60,8 @@ class HomePage(act: MainActivity) : Page(act) {
     override fun build(): View {
         val t = ui.t
         val day = act.day()
-        builtFor = day.current + day.day
+        builtFor = stamp(day)
+        nextAt = day.nextAt
         val frame = ui.vertical().apply { setBackgroundColor(t.bg) }
 
         // the date
@@ -89,33 +101,35 @@ class HomePage(act: MainActivity) : Page(act) {
 
     private fun hero(day: Day): View {
         val t = ui.t
-        val fill = Ui.blend(t.surface, t.accent, if (t.dark) 0.22f else 0.12f)
+        val fill = if (t.heroSolid) t.accent else Ui.blend(t.surface, t.accent, if (t.dark) 0.22f else 0.14f)
+        // a card in the accent color keeps its color and text, and gets a ring
+        fun paint(v: android.widget.TextView, normal: Int) =
+            (if (t.heroSolid) v.apply { setTextColor(t.onAccent) } else ui.inRow(v, normal)).apply { gravity = Gravity.CENTER }
         val card = ui.vertical().apply {
-            background = ui.selectable(fill, 16)
+            background = if (t.heroSolid) ui.buttonBg(fill) else ui.selectable(fill)
             setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(12))
         }
         val name = Siddur.SERVICE_NAMES[day.current]!! +
             (if (day.current == Siddur.MAARIV) Catalog.nightLabel(day.nightFlags).let { if (it.isEmpty()) "" else " · $it" } else "")
-        card.addView(ui.inRow(ui.text("התפילה עכשיו", ui.subSp + 0.5f, t.sub, bold = true, lines = 1), t.sub))
-        card.addView(ui.inRow(ui.text(name, if (ui.small) 26f else 30f, t.text, bold = true, lines = 2), t.text))
+        card.addView(paint(ui.text("התפילה עכשיו", ui.subSp + 0.5f, t.sub, bold = true, lines = 1), t.sub))
+        card.addView(paint(ui.text(name, if (ui.small) 26f else 30f, t.text, bold = true, lines = 2), t.text))
         val sub = listOf(day.untilLabel, if (p.specialLine) Today.special(day.current, day.flagsFor(day.current)) else "")
             .filter { it.isNotEmpty() }.joinToString("\n")
-        if (sub.isNotEmpty()) card.addView(ui.inRow(ui.text(sub, ui.subSp + 1, t.sub, lines = 3), t.sub))
+        if (sub.isNotEmpty()) card.addView(paint(ui.text(sub, ui.subSp + 1.5f, t.sub, lines = 3), t.sub))
         ui.focusable(card, "home:now") { act.go("now") }
         return card
     }
 
     private fun badge(d: Int): View = ui.text(d.toString(), ui.subSp + 1, ui.accentText(), bold = true, lines = 1).apply {
         gravity = Gravity.CENTER
-        isDuplicateParentStateEnabled = true
-        setTextColor(ui.stateColor(ui.accentText()))
+        // its own background stays under it when the row has the focus, so the color stays too
         background = ui.rounded(Ui.blend(ui.t.surface, ui.t.accent, 0.14f), 14)
         minWidth = ui.dp(28); minHeight = ui.dp(28)
     }
 
     private fun listRow(e: Entry): View {
         val r = ui.horizontal().apply {
-            background = ui.selectable(ui.t.surface, 12)
+            background = ui.selectable(ui.t.surface)
             setPadding(ui.dp(ui.padH), ui.dp(if (ui.small) 7 else 9), ui.dp(ui.padH), ui.dp(if (ui.small) 7 else 9))
             minimumHeight = ui.dp(48)
         }
@@ -131,7 +145,7 @@ class HomePage(act: MainActivity) : Page(act) {
 
     private fun tile(e: Entry): View {
         val c = ui.vertical().apply {
-            background = ui.selectable(ui.t.surface, 12)
+            background = ui.selectable(ui.t.surface)
             setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8))
             minimumHeight = ui.dp(60)
             gravity = Gravity.CENTER_VERTICAL
@@ -161,7 +175,7 @@ class HomePage(act: MainActivity) : Page(act) {
     }
 
     private fun menu() {
-        val items = listOf("הגדרות" to "page:settings", "מקשי קיצור" to "keys", "התפילות שלי" to "page:mine", "אודות" to "about")
+        val items = listOf("הגדרות" to "page:settings", "מקשי קיצור" to "keys", "אודות" to "about")
         ui.choose("תפריט", items.map { it.first }) { i ->
             when (val id = items[i].second) {
                 "keys" -> act.push(KeysPage(act))
@@ -173,10 +187,13 @@ class HomePage(act: MainActivity) : Page(act) {
 
     /** After sunset or dawn the page shows another prayer. */
     override fun onResume() {
+        if (act.top() !== this) return
         val d = act.day()
-        if (d.current + d.day != builtFor) act.rebuild(this)
+        if (stamp(d) != builtFor) act.rebuild(this) else { nextAt = d.nextAt; waitForNext() }
     }
-    override fun onShown() { if (builtFor.isNotEmpty()) onResume() }
+    override fun onShown() { onResume() }
+    override fun onHidden() { main.removeCallbacks(turn) }
+    override fun onPause() { main.removeCallbacks(turn) }
 
     companion object {
         val WEEKDAYS = listOf("יום ראשון", "יום שני", "יום שלישי", "יום רביעי", "יום חמישי", "יום שישי", "שבת קודש")

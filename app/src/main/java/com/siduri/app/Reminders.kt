@@ -11,6 +11,7 @@ import android.content.Intent
 import android.os.Build
 import com.siduri.app.data.Prefs
 import com.siduri.app.prayer.Tehillim
+import com.siduri.app.zmanim.OmerTime
 import com.siduri.app.zmanim.Place
 import com.siduri.app.zmanim.ZmanKey
 import com.siduri.app.zmanim.ZmanimCalc
@@ -41,7 +42,8 @@ object Reminders {
         val omer = p.omerReminder
         if (wanted.isEmpty() && !omer) return out
         if (omer) Siddur.init(ctx)
-        for (d in 0..2) {
+        // from yesterday: a reminder after midnight belongs to the evening before
+        for (d in -1..2) {
             val date = today.plusDays(d)
             val z = ZmanimCalc.zmanim(date, place).associate { it.key to it.time.time }
             for ((k, before) in wanted) {
@@ -53,7 +55,7 @@ object Reminders {
                 val tz = z[ZmanKey.TZEIT] ?: continue
                 val f = runCatching { Siddur.table.flagsFor(date.plusDays(1), Siddur.profile(p, place)) }.getOrNull()
                 val n = f?.omerDay ?: 0
-                if (n > 0) out += Due(tz + p.omerAfter * 60_000L, "ספירת העומר", "הלילה ${Tehillim.hebNum(n)} לעומר", "omer", "o:$date")
+                if (n > 0) out += Due(OmerTime.at(p.omerAt, p.omerAfter, date.startMillis(place.timeZone), date.plusDays(1).startMillis(place.timeZone), tz), "ספירת העומר", "הלילה ${Tehillim.hebNum(n)} לעומר", "omer", "o:$date")
             }
         }
         return out.sortedBy { it.at }

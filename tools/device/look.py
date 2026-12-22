@@ -1,0 +1,70 @@
+"""Reads a uiautomator dump and a screenshot of the emulator, and says in words what they show:
+texts <xml>; button <xml> <png> <label>; arrows <xml> <png> ""; fonts <dir>"""
+import collections, glob, hashlib, os, re, sys
+kind = sys.argv[1]
+
+
+def nodes(path):
+    for n in re.findall(r"<node [^>]*>", open(path, encoding="utf8", errors="replace").read()):
+        a = dict(re.findall(r'([\w-]+)="([^"]*)"', n))
+        a["box"] = [int(x) for x in re.findall(r"\d+", a.get("bounds", ""))]
+        yield a
+
+
+def lum(c):
+    v = [x / 255 for x in c[:3]]
+    v = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in v]
+    return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]
+
+
+def contrast(a, b):
+    a, b = lum(a) + .05, lum(b) + .05
+    return max(a, b) / min(a, b)
+
+
+if kind == "texts":
+    inside = None
+    for a in nodes(sys.argv[2]):
+        mark = "* " if a.get("focused") == "true" else "  "
+        if mark == "* ":
+            inside = a["box"]
+        b = a["box"]
+        if inside and len(b) == 4 and inside[0] <= b[0] and inside[1] <= b[1] and b[2] <= inside[2] and b[3] <= inside[3]:
+            mark = "* "
+        t = re.sub("[\u0591-\u05c7]", "", a.get("text") or "")
+        if t:
+            print("   " + mark + t[:70].replace("&#10;", " / "))
+elif kind == "fonts":
+    from PIL import Image
+    seen = collections.defaultdict(list)
+    for f in sorted(glob.glob(sys.argv[2] + "/40-font-*.png")):
+        im = Image.open(f).convert("L")
+        w, h = im.size
+        part = im.crop((0, int(h * .3), w, int(h * .85)))
+        dark = sum(1 for p in part.getdata() if p < 110)
+        seen[hashlib.md5(part.tobytes()).hexdigest()].append(os.path.basename(f)[8:-4])
+        print("   %-12s ink %d" % (os.path.basename(f)[8:-4], dark))
+    print("   the same picture:", [v for v in seen.values() if len(v) > 1] or "none")
+else:
+    from PIL import Image
+    im = Image.open(sys.argv[3]).convert("RGB")
+    for a in nodes(sys.argv[2]):
+        b = a["box"]
+        if kind == "button" and a.get("text") == sys.argv[4]:
+            c = collections.Counter(im.crop(b).getdata()).most_common(400)
+            total = (b[2] - b[0]) * (b[3] - b[1])
+            fill = c[0][0]
+            ink = max((x for x, n in c if n > total * .002), key=lambda x: contrast(x, fill))
+            print("   button %s focused=%s fill=#%02x%02x%02x" % ((a["text"], a.get("focused")) + fill),
+                  "best contrast on it %.1f," % contrast(ink, fill), "main colors", ["#%02x%02x%02x %d%%" % (x + (100 * n // total,)) for x, n in c[:4]])
+        if kind == "arrows" and a.get("text") in ("\u2039", "\u203a"):
+            g = im.crop((b[0] + 4, b[1] + 4, b[2] - 4, b[3] - 4)).convert("L")
+            bg = collections.Counter(g.getdata()).most_common(1)[0][0]
+            pts = [(x, y) for y in range(g.height) for x in range(g.width) if abs(g.getpixel((x, y)) - bg) > 90]
+            if not pts:
+                print("   arrow: nothing drawn"); continue
+            x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
+            mid = sum(p[1] for p in pts) / len(pts)
+            spread = lambda side: [abs(p[1] - mid) for p in pts if (p[0] - x0 <= (x1 - x0) / 3) == side]
+            left, right = (sum(spread(s)) / max(1, len(spread(s))) for s in (True, False))
+            print("   arrow %s at x=%d points %s" % (a.get("content-desc"), (b[0] + b[2]) // 2, "left" if left < right else "right"))

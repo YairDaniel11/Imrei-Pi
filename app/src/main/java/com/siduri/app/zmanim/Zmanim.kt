@@ -10,26 +10,6 @@ import java.util.Date
 import java.util.GregorianCalendar
 import java.util.TimeZone
 
-/** The zmanim the app shows and can remind about, in display order. */
-enum class ZmanKey(val label: String) {
-    ALOS("עלות השחר"),
-    MISHEYAKIR("משיכיר (טלית ותפילין)"),
-    SUNRISE("הנץ החמה"),
-    SOF_SHMA_MGA("סוף זמן ק״ש מג״א"),
-    SOF_SHMA_GRA("סוף זמן ק״ש גר״א"),
-    SOF_TFILA_MGA("סוף זמן תפילה מג״א"),
-    SOF_TFILA_GRA("סוף זמן תפילה גר״א"),
-    CHATZOS("חצות היום"),
-    MINCHA_GEDOLA("מנחה גדולה"),
-    MINCHA_KETANA("מנחה קטנה"),
-    PLAG("פלג המנחה"),
-    CANDLES("הדלקת נרות"),
-    SUNSET("שקיעה"),
-    TZEIT("צאת הכוכבים"),
-    TZEIT_RT("צאת הכוכבים ר״ת"),
-    CHATZOS_LAYLA("חצות הלילה"),
-}
-
 data class Zman(val key: ZmanKey, val time: Date)
 
 /** A resolved place for calculations. */

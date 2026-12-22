@@ -54,6 +54,8 @@ class Prefs private constructor(ctx: Context) {
     var volumeKeys: String get() = str("volumeKeys", "page"); set(v) = setStr("volumeKeys", v)
     /** Touch: tapping the top or bottom of the prayer turns a page. */
     var tapPaging: Boolean get() = bool("tapPaging", false); set(v) = setBool("tapPaging", v)
+    /** What the menu of a prayer shows: "sections" at once, "menu" (sections and auto scroll), "" = by the phone. */
+    var prayerMenu: String get() = str("prayerMenu", ""); set(v) = setStr("prayerMenu", v)
     /** Auto scroll speed, 1 to 10. */
     var scrollSpeed: Int get() = int("scrollSpeed", 3); set(v) = setInt("scrollSpeed", v.coerceIn(1, 10))
 
@@ -87,7 +89,9 @@ class Prefs private constructor(ctx: Context) {
     }
     var omerReminder: Boolean get() = bool("omerReminder", false); set(v) = setBool("omerReminder", v)
     /** Minutes after tzeit for the Omer reminder (0 = at tzeit). */
-    var omerAfter: Int get() = int("omerAfter", 0); set(v) = setInt("omerAfter", v.coerceIn(0, 300))
+    var omerAfter: Int get() = int("omerAfter", 0); set(v) { p.edit().putInt("omerAfter", v.coerceIn(0, 600)).putInt("omerAt", -1).apply(); changed() }
+    /** Or a fixed hour for it, in minutes of the day (-1 = by tzeit). */
+    var omerAt: Int get() = int("omerAt", -1); set(v) = setInt("omerAt", v)
 
     // ---- widgets ----
     fun widgetItem(id: Int): String? = p.getString("widget:$id", null)

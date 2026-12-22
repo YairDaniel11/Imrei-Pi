@@ -101,21 +101,7 @@ object Tehillim {
         }
     }
 
-    fun hebNum(n: Int): String {
-        if (n <= 0) return n.toString()
-        val sb = StringBuilder()
-        var x = n
-        val hundreds = listOf(400 to "ת", 300 to "ש", 200 to "ר", 100 to "ק")
-        for ((v, l) in hundreds) while (x >= v) { sb.append(l); x -= v }
-        when (x) {
-            15 -> { sb.append("טו"); x = 0 }
-            16 -> { sb.append("טז"); x = 0 }
-        }
-        val tens = "יכלמנסעפצ"
-        if (x >= 10) { sb.append(tens[x / 10 - 1]); x %= 10 }
-        if (x > 0) sb.append("אבגדהוזחט"[x - 1])
-        return sb.toString()
-    }
+    fun hebNum(n: Int): String = com.siduri.app.util.Gematria.format(n)
 
     val MODES = listOf("month" to "לפי ימי החודש", "week" to "לפי ימי השבוע")
 }

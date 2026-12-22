@@ -34,6 +34,15 @@ object Mine {
         save(ctx, list)
     }
 
+    /** Puts the prayer [id] at place [to] among the others (0 = first). */
+    fun move(ctx: Context, id: String, to: Int) {
+        val list = all(ctx).toMutableList()
+        val e = list.firstOrNull { it.id == id } ?: return
+        list.remove(e)
+        list.add(to.coerceIn(0, list.size), e)
+        save(ctx, list)
+    }
+
     fun remove(ctx: Context, id: String) = save(ctx, all(ctx).filter { it.id != id })
 
     fun newId() = System.currentTimeMillis().toString(36)

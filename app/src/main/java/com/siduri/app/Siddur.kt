@@ -14,6 +14,7 @@ import com.siduri.app.engine.Rendered
 import com.siduri.app.engine.Services
 import com.siduri.app.prayer.Tehillim
 import com.siduri.app.util.LocalDate
+import com.siduri.app.zmanim.NextTime
 import com.siduri.app.zmanim.Place
 import com.siduri.app.zmanim.ZmanKey
 import com.siduri.app.zmanim.ZmanimCalc
@@ -66,7 +67,10 @@ class Day(
     val current: String,
     val flags: DayFlags?,
     val nightFlags: DayFlags?,
+    /** The time that comes next for this prayer: "שקיעת החמה ב-16:41", or "". */
     val untilLabel: String,
+    /** When [untilLabel] or [current] changes (milliseconds). */
+    val nextAt: Long,
 ) {
     fun flagsFor(service: String) = if (service == Siddur.MAARIV) nightFlags else flags
 
@@ -90,14 +94,15 @@ class Day(
                 else -> Siddur.MINCHA
             }
             fun hm(t: Long) = java.text.SimpleDateFormat("H:mm", java.util.Locale.US).apply { timeZone = place.timeZone }.format(Date(t))
-            val until = when (current) {
-                Siddur.SHACHARIT -> z[ZmanKey.SOF_TFILA_GRA]?.let { if (now < it) "סוף זמן תפילה ${hm(it)}" else "עד חצות ${hm(chatzot)}" } ?: ""
-                Siddur.MINCHA -> "עד השקיעה ${hm(sunset)}"
-                else -> ""
-            }
+            fun around(n: Int) = ZmanimCalc.zmanim(civil.plusDays(n), place).associate { it.key to it.time.time }
+            val next = NextTime.of(current, now, beforeDawn, if (beforeDawn) around(-1) else emptyMap(), z,
+                if (current == Siddur.MAARIV && !beforeDawn) around(1) else emptyMap())
+            val until = next?.let { (label, t) -> "$label ב-${hm(t)}" } ?: ""
+            val nextAt = listOfNotNull(next?.second, (sunset - 5 * 60_000L).takeIf { current == Siddur.MINCHA }, chatzot.takeIf { current == Siddur.SHACHARIT })
+                .filter { it > now }.minOrNull() ?: (now + 3600_000L)
             val prof = Siddur.profile(p, place)
             return Day(place, civil, day, night, current,
-                Siddur.table.flagsFor(day, prof), Siddur.table.flagsFor(night, prof), until)
+                Siddur.table.flagsFor(day, prof), Siddur.table.flagsFor(night, prof), until, nextAt)
         }
     }
 }

@@ -3,6 +3,7 @@
 # assistant's request, and prints the crashes and the log. Used by CI only.
 set -u
 APK="${1:-app/build/outputs/apk/release/app-release.apk}"
+python3 -m pip install -q pillow --break-system-packages 2>/dev/null
 OUT=device-out; mkdir -p "$OUT"
 A="timeout 120 adb"
 $A wait-for-device
@@ -63,12 +64,43 @@ $A push "$OUT/settings.xml" $PREFS >/dev/null 2>&1; $A shell chmod 666 $PREFS
 $A shell am start -n com.siduri.app/.MainActivity; sleep 6
 key 8 4; for i in $(seq 1 12); do key 13; done; shot 23-psukei-all; key 15 2; shot 24-psukei-all-2; key 15 2; shot 25-psukei-all-3
 key 7 1; echo "  auto on, no key for 75 s"; sleep 75; said 6; shot 26-alert; key 7 2; key 4 2
-step "launcher: the list of all apps, down to the app's icon (an old launcher crashed there)"
-$A shell am start -a android.intent.action.MAIN -c android.intent.category.HOME; sleep 4
+step "fixes list 2"
+$A shell dumpsys window | tr -d '\r' | grep -m1 -o "mCurConfiguration=.*"; date; $A shell date
+texts() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; $A shell cat /data/local/tmp/u.xml | tr -d '\r' > "$OUT/u.xml"
+  python3 tools/device/look.py texts "$OUT/u.xml"; }
+look() { shot "$1"; $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; $A shell cat /data/local/tmp/u.xml | tr -d '\r' > "$OUT/u.xml"
+  python3 tools/device/look.py "$2" "$OUT/u.xml" "$OUT/$1.png" "$3"; }
 # tap a view by its text or description, found with uiautomator
 tapby() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1
   local b; b=$($A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" | grep -o 'bounds="[^"]*"' | head -1 | tr -dc '0-9,[]' | tr '[],' '   ')
   set -- $b; [ $# -ge 4 ] && { $A shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); echo "  tapped $*"; } || echo "  not found"; sleep 3; }
+# settings and three prayers of the user, put in as root
+setp() { $A shell am force-stop com.siduri.app; $A shell cat $PREFS | tr -d '\r' | sed -e "/name=\"$1\"/d" -e "s#</map>#$2</map>#" > "$OUT/settings.xml"
+  $A push "$OUT/settings.xml" $PREFS >/dev/null 2>&1; $A shell chmod 666 $PREFS; $A shell am start -n com.siduri.app/.MainActivity >/dev/null 2>&1; sleep 5; }
+echo '[{"id":"a1","title":"AAA","text":"one"},{"id":"b2","title":"BBB","text":"two"},{"id":"c3","title":"CCC","text":"three"}]' > "$OUT/mine.json"
+$A push "$OUT/mine.json" /data/data/com.siduri.app/files/mine.json >/dev/null 2>&1; $A shell chmod 666 /data/data/com.siduri.app/files/mine.json
+setp omerReminder '<boolean name="omerReminder" value="true" />'
+echo "-- 8: the card"; shot 30-home; texts | head -6
+echo "-- 3: tehillim"; key 11 2; texts
+echo "-- 2, 9: a chapter, the open button with and without the focus"; key 20; key 20; key 20; key 23 2; $A shell input text 113; sleep 1; look 31-chapter button "פתיחה"
+key 20; key 20; key 21; look 32-chapter-focus button "פתיחה"; key 23 4; texts | head -4
+echo "-- 14: the menu key in a prayer"; key 82 2; texts | head -8; key 4 2; key 4 2; key 4 2
+echo "-- 17, 18: times of the day, left = next, right = the day before"; key 16 3; look 33-zmanim arrows ""; texts | head -30; key 21 2; texts | head -5; key 22 2; key 22 2; texts | head -5; key 4 2
+# opens a row of the page by its words: down until it is seen, then a tap
+find() { local i; for i in 1 2 3 4 5 6 7 8 9; do tapby "$1" | grep -q tapped && { echo "  opened $1"; return; }; for j in 1 2 3 4 5; do $A shell input keyevent 20; done; done; echo "  no $1"; }
+echo "-- 4, 6: more prayers, then those of the user, to read"; find "עוד תפילות וברכות"; texts | head -5; tapby "התפילות שלי"; texts; tapby BBB; texts | head -3; key 4 2; key 4 2; key 4 2
+echo "-- 7: the settings: manage them, and put CCC first"; key 82 2; key 23 3; find "ניהול התפילות שלי"; texts; tapby "3. CCC"; texts; tapby "שינוי המקום ברשימה"; texts; tapby "ראשונה ברשימה"; texts | head -6; key 4 2
+echo "-- 10, 11: the hour of the Omer reminder"; key 4 2; key 82 2; key 23 3; find "מתי"; texts; tapby "הזנת שעה חופשית"; look 34-hour button "אישור"; key 4 2; key 4 2
+echo "-- fonts: each one draws the same page in its own way"
+for f in david frank noto ezra hadasim shofar keter miriam arimo alef heebo assistant rubik rashi; do
+  setp font "<string name=\"font\">$f</string>"; key 8 5; shot "40-font-$f"; done
+python3 tools/device/look.py fonts "$OUT"
+echo "-- every style, light and dark: a dialog with its button in focus"
+for st in clean night classic; do for m in light dark; do
+  setp "style\"\|name=\"mode" "<string name=\"style\">$st</string><string name=\"mode\">$m</string>"; shot "50-$st-$m-home"
+  key 11 2; key 20; key 20; key 20; key 23 2; key 20; key 20; key 21; look "51-$st-$m" button "פתיחה"; key 4 2; key 4 2; done; done
+step "launcher: the list of all apps, down to the app's icon (an old launcher crashed there)"
+$A shell am start -a android.intent.action.MAIN -c android.intent.category.HOME; sleep 4
 tapby OK; tapby Apps; tapby OK
 for i in 1 2 3 4; do $A shell input swipe 400 500 60 500 300; sleep 2; done
 shot 14-apps; screen

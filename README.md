@@ -34,4 +34,4 @@ NODE_PATH=<dir with jsdom> node tools/test-reader.js   # כל התפילות × 
 - טקסטי התפילה והמנוע ההלכתי: siduron_plugin (ללא קובץ רישיון — יש לקבל אישור מהכותב לפני הפצה ציבורית), המבוסס על smart-siddur ו-`@hebcal/core` (GPLv2).
 - טעמי המקרא בפסוקי התפילות: "מקרא על פי המסורה" (ויקיטקסט, CC BY-SA) מתוך הייצוא הציבורי של Sefaria, ב-`tools/data/teamim/tanakh.txt`. הבנייה מוצאת כל פסוק שמופיע שלם בתפילה, מילה במילה, ומסמנת את מקומו (`tools/data/teamim/teamim.js`).
 - זמני היום: [KosherJava Zmanim](https://github.com/KosherJava/zmanim) (LGPL 2.1).
-- גופנים: Google Fonts (OFL) ו-Culmus (GPL עם חריגת גופנים), ראו `app/src/main/assets/siddur/fonts/`.
+- גופנים: Google Fonts ו-SIL (OFL), והדסים, שופר וכתר של Culmus (GPL עם חריגת גופנים, הקבצים השלמים בריפו), ראו `app/src/main/assets/fonts/`.
