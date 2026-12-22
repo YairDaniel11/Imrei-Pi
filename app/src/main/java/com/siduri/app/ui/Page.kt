@@ -7,11 +7,17 @@ import com.siduri.app.data.Prefs
 
 /** One screen of the app. The activity keeps a stack of them and shows the top one. */
 abstract class Page(val act: MainActivity) {
-    val ui: Ui get() = act.ui
+    open val ui: Ui get() = act.ui
     val p: Prefs get() = act.prefs
 
     /** Builds the page's views (called again after every change of settings or theme). */
     abstract fun build(): View
+
+    /** A change of settings is written into the views that are seen (Morph.kt); false: the page is built again. */
+    open val inPlace: Boolean get() = true
+
+    /** The key of the row that has the focus when the page opens (null: the first one). */
+    open val startAt: String? get() = null
 
     /** Keys before the focused view gets them. True = handled. */
     open fun onKey(e: KeyEvent): Boolean = false

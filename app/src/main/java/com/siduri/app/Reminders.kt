@@ -25,9 +25,34 @@ import java.util.Locale
  * goes off, every reminder due now is shown and the next alarm is set.
  */
 object Reminders {
-    private class Due(val at: Long, val title: String, val text: String, val open: String?, val tag: String)
+    private class Due(val at: Long, val title: String, val text: String, val open: String?, val tag: String, val alert: String)
 
-    private const val CHANNEL = "reminders"
+    /** How a reminder is heard. The phone's own mode comes first: nothing is heard when it is silent. */
+    val ALERTS = listOf("both" to "רטט וצלצול", "vibrate" to "רטט בלבד", "sound" to "צלצול בלבד")
+    val ALERT_SUBS = listOf("כשהמכשיר על שקט, הוא נשאר שקט", null, null)
+
+    /** Android 8 and up: the sound of a channel cannot be changed after it was made, so each way has its own. */
+    private fun channel(nm: NotificationManager, alert: String): String {
+        val id = "reminders_$alert"
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(id) == null) {
+            nm.createNotificationChannel(NotificationChannel(id, "תזכורות: " + ALERTS.first { it.first == alert }.second, NotificationManager.IMPORTANCE_HIGH).apply {
+                enableVibration(alert != "sound")
+                if (alert == "vibrate") setSound(null, null)
+            })
+            // the one channel of the versions before
+            nm.deleteNotificationChannel("reminders")
+        }
+        return id
+    }
+
+    private fun known(alert: String) = if (ALERTS.any { it.first == alert }) alert else "both"
+
+    /** What the phone does with a reminder on Android before 8. */
+    fun defaults(alert: String): Int = Notification.DEFAULT_LIGHTS or when (alert) {
+        "vibrate" -> Notification.DEFAULT_VIBRATE
+        "sound" -> Notification.DEFAULT_SOUND
+        else -> Notification.DEFAULT_VIBRATE or Notification.DEFAULT_SOUND
+    }
 
     private fun upcoming(ctx: Context, from: Long): List<Due> {
         val p = Prefs.get(ctx)
@@ -49,13 +74,13 @@ object Reminders {
             for ((k, before) in wanted) {
                 val t = z[k] ?: continue
                 val text = if (before == 0) "עכשיו, ${fmt.format(Date(t))}" else "בעוד $before דקות, ב-${fmt.format(Date(t))}"
-                out += Due(t - before * 60_000L, k.label, text, null, "z:$k:$date")
+                out += Due(t - before * 60_000L, k.label, text, null, "z:$k:$date", known(p.reminderAlert))
             }
             if (omer) {
                 val tz = z[ZmanKey.TZEIT] ?: continue
                 val f = runCatching { Siddur.table.flagsFor(date.plusDays(1), Siddur.profile(p, place)) }.getOrNull()
                 val n = f?.omerDay ?: 0
-                if (n > 0) out += Due(OmerTime.at(p.omerAt, p.omerAfter, date.startMillis(place.timeZone), date.plusDays(1).startMillis(place.timeZone), tz), "ספירת העומר", "הלילה ${Tehillim.hebNum(n)} לעומר", "omer", "o:$date")
+                if (n > 0) out += Due(OmerTime.at(p.omerAt, p.omerAfter, date.startMillis(place.timeZone), date.plusDays(1).startMillis(place.timeZone), tz), "ספירת העומר", "הלילה ${Tehillim.hebNum(n)} לעומר", "omer", "o:$date", known(p.omerAlert))
             }
         }
         return out.sortedBy { it.at }
@@ -84,18 +109,16 @@ object Reminders {
 
     private fun notify(ctx: Context, d: Due) {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "תזכורות", NotificationManager.IMPORTANCE_HIGH))
-        }
         val open = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         if (d.open != null) open.setAction(Intent.ACTION_VIEW).putExtra(MainActivity.EXTRA_ITEM, d.open)
         val pi = PendingIntent.getActivity(ctx, d.tag.hashCode(), open, pendingFlags())
         @Suppress("DEPRECATION")
-        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, CHANNEL) else Notification.Builder(ctx)
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, channel(nm, d.alert)) else Notification.Builder(ctx)
         b.setSmallIcon(R.drawable.ic_notification).setContentTitle(d.title).setContentText(d.text)
             .setContentIntent(pi).setAutoCancel(true).setWhen(System.currentTimeMillis())
         @Suppress("DEPRECATION")
-        if (Build.VERSION.SDK_INT < 26) b.setDefaults(Notification.DEFAULT_ALL).setPriority(Notification.PRIORITY_HIGH)
+        if (Build.VERSION.SDK_INT < 26) b.setDefaults(defaults(d.alert)).setPriority(Notification.PRIORITY_HIGH)
+        android.util.Log.i("siduri", "[siduri] reminder ${d.tag} ${d.alert}")
         runCatching { nm.notify(d.tag.hashCode(), b.build()) }
     }
 

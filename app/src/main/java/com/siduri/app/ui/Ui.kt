@@ -25,6 +25,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.siduri.app.R
 
 /**
  * The app's interface kit, built in code for Android 4.4 and keypad phones:
@@ -40,9 +41,9 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
 
     /** Narrow screens (2.4"–2.8" keypad phones) get tighter spacing and type. */
     val small: Boolean = ctx.resources.configuration.screenWidthDp in 1..330
-    val titleSp = if (small) 17f else 19f
-    val bodySp = if (small) 15f else 16f
-    val subSp = if (small) 12.5f else 13.5f
+    val titleSp = (if (small) 17f else 19f) + t.larger
+    val bodySp = (if (small) 15f else 16f) + t.larger
+    val subSp = (if (small) 12.5f else 13.5f) + t.larger
     val padH = if (small) 10 else 14
 
     val onAccent: Int get() = t.onAccent
@@ -58,12 +59,15 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
         if (strokeDp > 0) setStroke(dp(strokeDp), stroke)
     }
 
-    /** Background with a visible focus and a pressed state. */
+    private fun focused(radiusDp: Int): Drawable =
+        if (t.focusRing) rounded(t.focusFill, radiusDp, 3, accent) else rounded(t.focusFill, radiusDp)
+
+    /** Background with a visible focus and a pressed state. "Activated" looks like the focus: the row marked in the picture of a theme. */
     fun selectable(fill: Int, radiusDp: Int = t.radius): Drawable = StateListDrawable().apply {
-        addState(intArrayOf(android.R.attr.state_focused),
-            if (t.focusRing) rounded(t.focusFill, radiusDp, 3, accent) else rounded(t.focusFill, radiusDp))
+        addState(intArrayOf(android.R.attr.state_focused), focused(radiusDp))
+        addState(intArrayOf(android.R.attr.state_activated), focused(radiusDp))
         addState(intArrayOf(android.R.attr.state_pressed), rounded(if (t.focusRing) blend(fill, accent, 0.28f) else t.focusFill, radiusDp))
-        addState(intArrayOf(android.R.attr.state_selected), resting(blend(fill, accent, 0.20f), radiusDp))
+        addState(intArrayOf(android.R.attr.state_selected), resting(blend(fill, accent, if (t.softFocus) 0.08f else 0.20f), radiusDp))
         addState(intArrayOf(), resting(fill, radiusDp))
     }
 
@@ -79,15 +83,21 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
      * color, a gap in the page's color, then the control. Seen in every theme, also when
      * the control has the accent color and the focus of the rows is the accent too.
      */
-    private fun ringed(fill: Int, radiusDp: Int = t.radius): Drawable = LayerDrawable(arrayOf<Drawable>(
-        rounded(t.text, radiusDp), rounded(t.bg, (radiusDp - 3).coerceAtLeast(0)), rounded(fill, (radiusDp - 5).coerceAtLeast(0)))).apply {
+    private fun ringed(fill: Int, radiusDp: Int = t.radius): Drawable = ringedOn(fill, t.text, t.bg, radiusDp)
+
+    /** The same with the ring and the gap in the colors of the page it lies on. */
+    fun ringedOn(fill: Int, ring: Int, gap: Int, radiusDp: Int = t.radius): Drawable = LayerDrawable(arrayOf<Drawable>(
+        rounded(ring, radiusDp), rounded(gap, (radiusDp - 3).coerceAtLeast(0)), rounded(fill, (radiusDp - 5).coerceAtLeast(0)))).apply {
         dp(3).let { setLayerInset(1, it, it, it, it) }
         dp(5).let { setLayerInset(2, it, it, it, it) }
     }
 
-    /** Buttons: the text keeps its color in every state, because the fill stays under it. */
+    /**
+     * Buttons: the text keeps its color in every state, because the fill stays under it. Only in a theme
+     * with [Theme.softFocus] the button in focus is as a row in focus, and its text is [solidText].
+     */
     fun buttonBg(fill: Int, radiusDp: Int = t.radius): Drawable = StateListDrawable().apply {
-        addState(intArrayOf(android.R.attr.state_focused), ringed(fill, radiusDp))
+        addState(intArrayOf(android.R.attr.state_focused), if (t.softFocus) focused(radiusDp) else ringed(fill, radiusDp))
         addState(intArrayOf(android.R.attr.state_pressed), rounded(blend(fill, t.bg, 0.25f), radiusDp))
         addState(intArrayOf(), rounded(fill, radiusDp))
     }
@@ -98,6 +108,10 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
         addState(intArrayOf(android.R.attr.state_pressed), rounded(fill, radiusDp, 3, accentText()))
         addState(intArrayOf(), rounded(fill, radiusDp, 1, t.line))
     }
+
+    /** The color of a text on a [buttonBg] whose own text color is [on]. */
+    fun solidText(on: Int): android.content.res.ColorStateList = if (!t.softFocus) android.content.res.ColorStateList.valueOf(on)
+        else android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()), intArrayOf(t.focusText, on))
 
     // ---------- basic views ----------
 
@@ -119,8 +133,8 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
     fun stateColor(normal: Int): android.content.res.ColorStateList =
         if (t.focusRing) android.content.res.ColorStateList.valueOf(normal)
         else android.content.res.ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf(android.R.attr.state_pressed), intArrayOf()),
-            intArrayOf(t.focusText, t.focusText, normal))
+            arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf(android.R.attr.state_activated), intArrayOf(android.R.attr.state_pressed), intArrayOf()),
+            intArrayOf(t.focusText, t.focusText, t.focusText, normal))
 
     /** A text inside a focusable row: follows the row's focus. */
     fun inRow(v: TextView, normal: Int): TextView = v.apply { isDuplicateParentStateEnabled = true; setTextColor(stateColor(normal)) }
@@ -135,12 +149,17 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
         v.isFocusable = true
         v.isClickable = onClick != null
         if (key != null) v.tag = key
-        if (onClick != null) v.setOnClickListener { onClick() }
+        if (onClick != null) {
+            // kept on the view, so that a newer build of the page can give it another one (Morph.kt)
+            v.setTag(R.id.act, onClick)
+            v.setOnClickListener { @Suppress("UNCHECKED_CAST") (it.getTag(R.id.act) as? () -> Unit)?.invoke() }
+        }
     }
 
     /** A button: plain (tonal) or primary (filled with the accent). */
     fun button(label: String, primary: Boolean = false, key: String? = null, onClick: () -> Unit): TextView =
-        text(label, bodySp, if (primary) onAccent else t.text, bold = true, lines = 1).apply {
+        text(label, bodySp, bold = true, lines = 3).apply {
+            setTextColor(solidText(if (primary) onAccent else t.text))
             gravity = Gravity.CENTER
             background = buttonBg(if (primary) accent else blend(t.surface, t.text, if (t.dark) 0.14f else 0.09f))
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -178,22 +197,25 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
      * A list row: title, optional second line, optional value at the end. Focusable when it has an action.
      * [tone]: title and value bold in this color, also while the row has the focus.
      */
-    fun row(title: CharSequence, sub: String? = null, value: String? = null, key: String? = null, tone: Int? = null, onClick: (() -> Unit)? = null): LinearLayout {
+    fun row(title: CharSequence, sub: String? = null, value: String? = null, key: String? = null, tone: Int? = null,
+            subSize: Float = subSp, onClick: (() -> Unit)? = null): LinearLayout {
         fun paint(v: TextView, normal: Int) = if (tone == null) inRow(v, normal) else v
         val r = horizontal().apply {
             background = if (tone == null) selectable(t.surface) else outlined(t.surface)
             setPadding(dp(padH), dp(if (small) 7 else 9), dp(padH), dp(if (small) 7 else 9))
             minimumHeight = dp(48)
+            if (tone != null) setTag(R.id.kind, tone)
         }
         val col = vertical()
         col.isDuplicateParentStateEnabled = true
-        col.add(paint(text(title, bodySp, tone ?: t.text, bold = tone != null, lines = 2), t.text))
-        if (!sub.isNullOrBlank()) col.add(paint(text(sub, subSp, t.sub, lines = 3), t.sub))
+        col.add(paint(text(title, bodySp, tone ?: t.text, bold = tone != null, lines = LINES), t.text))
+        if (!sub.isNullOrBlank()) col.add(paint(text(sub, subSize, t.sub, lines = LINES), t.sub))
         r.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (!value.isNullOrBlank()) {
-            r.addView(paint(text(value, if (tone == null) subSp + 0.5f else bodySp, tone ?: accentText(), bold = true, lines = 2), accentText()).apply {
+            r.addView(paint(text(value, if (tone == null) subSp + 0.5f else bodySp, tone ?: accentText(), bold = true, lines = LINES), accentText()).apply {
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                maxWidth = dp(160)
+                // under half of the row, so that the title keeps room for its words
+                maxWidth = minOf(dp(160), (ctx.resources.displayMetrics.widthPixels * 0.42f).toInt())
                 setPadding(dp(8), 0, 0, 0)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -210,6 +232,7 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
             background = if (on) rounded(accent, 14, 1, onAccent) else rounded(blend(t.surface, t.text, 0.10f), 14)
             setPadding(dp(10), dp(3), dp(10), dp(3))
             minWidth = dp(52)
+            setTag(R.id.kind, if (on) "on" else "off")
         }
         r.addView(pill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             marginStart = dp(8)
@@ -218,10 +241,10 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
     }
 
     /** One of several values: OK opens a list to pick from. */
-    fun <T> choiceRow(title: String, options: List<Pair<T, String>>, current: T, sub: String? = null, onPick: (T) -> Unit): LinearLayout {
+    fun <T> choiceRow(title: String, options: List<Pair<T, String>>, current: T, sub: String? = null, subs: List<String?>? = null, onPick: (T) -> Unit): LinearLayout {
         val label = options.firstOrNull { it.first == current }?.second ?: ""
         return row(title, sub, label, "ch:$title") {
-            choose(title, options.map { it.second }, options.indexOfFirst { it.first == current }) { i -> onPick(options[i].first) }
+            choose(title, options.map { it.second }, options.indexOfFirst { it.first == current }, subs) { i -> onPick(options[i].first) }
         }
     }
 
@@ -231,10 +254,11 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
             background = resting(t.surface, t.radius)
             setPadding(dp(padH), dp(6), dp(padH - 4), dp(6))
             minimumHeight = dp(52)
+            tag = "st:$title"
         }
         val col = vertical()
-        col.add(text(title, bodySp, t.text, lines = 2))
-        if (!sub.isNullOrBlank()) col.add(text(sub, subSp, t.sub, lines = 2))
+        col.add(text(title, bodySp, t.text, lines = LINES))
+        if (!sub.isNullOrBlank()) col.add(text(sub, subSp, t.sub, lines = LINES))
         r.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // in RTL the first child is on the right: "+" on the right, "−" on the left, value between
         r.addView(iconButton("+", "$title: הגדלה", "st+:$title", onPlus))
@@ -266,7 +290,10 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
         layoutDirection = View.LAYOUT_DIRECTION_LTR
         setBackgroundColor(t.barBg)
         setPadding(dp(10), dp(5), dp(10), dp(5))
-        fun k(s: String, g: Int) = text(s, subSp, t.barText, bold = true, lines = 1).apply { gravity = g }
+        fun k(s: String, g: Int) = OneLine(ctx).apply {
+            text = s; gravity = g; typeface = faceBold; textDirection = View.TEXT_DIRECTION_RTL
+            setTextColor(t.barText); size(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, subSp, resources.displayMetrics))
+        }
         addView(k(if (menuLeft) menu else back, Gravity.LEFT or Gravity.CENTER_VERTICAL), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         addView(k(middle, Gravity.CENTER), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f))
         addView(k(if (menuLeft) back else menu, Gravity.RIGHT or Gravity.CENTER_VERTICAL), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -287,7 +314,7 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
         }
         if (onBack != null) bar.addView(iconButton("→", "חזרה", "back", onBack))
         val titles = vertical().apply { setPadding(dp(8), 0, dp(8), 0) }
-        titles.add(text(title, titleSp, t.text, bold = true, lines = 1))
+        titles.add(text(title, titleSp, t.text, bold = true, lines = 2))
         if (!sub.isNullOrBlank()) titles.add(text(sub, subSp, t.sub, lines = 2))
         bar.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         actions.forEach { bar.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(4) }) }
@@ -325,7 +352,7 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
         }
         if (title != null) panel.add(text(title, titleSp, t.text, bold = true).apply { setPadding(dp(6), 0, dp(6), dp(6)) })
         if (scroll) {
-            panel.addView(ScrollView(ctx).apply { addView(body) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            panel.addView(ScrollView(ctx).apply { tag = "dlg:scroll"; addView(body) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         } else panel.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val bar = horizontal().apply { setPadding(0, dp(8), 0, 0) }
         // RTL: first child on the right
@@ -361,7 +388,13 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
         }
         if (onDismiss != null) d.setOnDismissListener { onDismiss() }
         d.show()
+        if (Audit.on) panel.postDelayed({ Audit.cut("window ${t.style} $title", panel) }, 300)
         return d
+    }
+
+    /** A window with words only: the arrows scroll it at once. */
+    fun read(title: String, body: View): Dialog = dialog(title, body).also { d ->
+        d.window?.decorView?.findViewWithTag<View>("dlg:scroll")?.let { s -> s.post { s.requestFocus() } }
     }
 
     /**
@@ -375,7 +408,8 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
         var focus: View? = null
         items.forEachIndexed { i, item ->
             val label: CharSequence = if (numbered) "${i + 1}. $item" else item
-            val r = row(if (i == selected) android.text.SpannableStringBuilder("✓ ").append(label) else label, subs?.getOrNull(i), null, "pick:$i") {
+            // an explanation of a choice is read before it is made: half a size larger than elsewhere
+            val r = row(if (i == selected) android.text.SpannableStringBuilder("✓ ").append(label) else label, subs?.getOrNull(i), null, "pick:$i", subSize = subSp + 0.5f) {
                 d?.dismiss(); onPick(i)
             }
             if (i == selected) r.isSelected = true
@@ -525,6 +559,8 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
     companion object {
         /** How long a digit waits for another one, in milliseconds. */
         private const val DIGIT_WAIT = 1200L
+        /** Rows grow with their words. The limit is only against a text that is not of the menus. */
+        private const val LINES = 9
 
         // plain bit arithmetic (not android.graphics.Color), so the unit tests can run it
         private fun ch(c: Int, shift: Int) = (c ushr shift) and 0xFF
@@ -547,5 +583,24 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
 
         /** Keys that pick or confirm on keypad phones. */
         fun isOk(code: Int) = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
+    }
+}
+
+/** A caption of one line: its letters become smaller when there is no room for all its words. */
+class OneLine(ctx: Context) : TextView(ctx) {
+    private var full = 0f
+
+    init { setSingleLine(true); ellipsize = TextUtils.TruncateAt.END }
+
+    fun size(px: Float) { full = px; setTextSize(TypedValue.COMPLEX_UNIT_PX, px) }
+
+    override fun onMeasure(w: Int, h: Int) {
+        val room = MeasureSpec.getSize(w) - compoundPaddingLeft - compoundPaddingRight
+        if (full > 0f && MeasureSpec.getMode(w) != MeasureSpec.UNSPECIFIED && room > 0) {
+            val need = android.text.TextPaint(paint).apply { textSize = full }.measureText(text.toString()) + 1f
+            val px = if (need > room) (full * room / need).coerceAtLeast(full * 0.7f) else full
+            if (kotlin.math.abs(px - textSize) > 0.1f) setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+        }
+        super.onMeasure(w, h)
     }
 }

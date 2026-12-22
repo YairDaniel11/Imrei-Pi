@@ -15,7 +15,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.siduri.app.data.Prefs
 import com.siduri.app.prayer.OpenRequest
+import com.siduri.app.ui.Audit
 import com.siduri.app.ui.HomePage
+import com.siduri.app.ui.Morph
 import com.siduri.app.ui.Page
 import com.siduri.app.ui.ReaderPage
 import com.siduri.app.ui.Theme
@@ -37,7 +39,8 @@ class MainActivity : Activity() {
     private val focusOf = HashMap<Page, Any?>()
     /** Opened by another app (the assistant): back from that prayer returns there. */
     private var backToCaller = false
-    private val onPrefs: () -> Unit = { refresh(); Widgets.updateAllLater(this) }
+    /** The widgets follow when the app is left ([onPause]): they are not seen before that. */
+    private val onPrefs: () -> Unit = { refresh() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,10 +85,15 @@ class MainActivity : Activity() {
 
     fun day(): Day = Day.now(prefs)
 
-    private fun applyTheme(): Boolean {
+    /** The theme [style] in light or in dark, by the settings, the hour and the phone. */
+    fun themeOf(style: String): Theme {
         val night = runCatching { day().current == Siddur.MAARIV }.getOrDefault(false)
         val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val t = Themes.resolve(prefs.style, prefs.mode, night, systemDark)
+        return Themes.resolve(style, prefs.mode, night, systemDark)
+    }
+
+    private fun applyTheme(): Boolean {
+        val t = themeOf(prefs.style)
         val changed = !::ui.isInitialized || t != theme || ui.showKeys != prefs.showKeys || ui.menuLeft != prefs.menuKeyLeft
         theme = t
         if (changed) ui = Ui(this, t, prefs.showKeys, prefs.menuKeyLeft)
@@ -97,9 +105,14 @@ class MainActivity : Activity() {
         return changed
     }
 
-    /** Settings changed: new theme, every page built again. */
+    /**
+     * Settings changed. The page that is seen changes in its place; only another theme (or the bar at
+     * the bottom) builds it again. The pages under it are built again when they are returned to.
+     */
     fun refresh() {
-        applyTheme()
+        val anew = applyTheme()
+        val page = top() ?: return
+        if (!anew) { views.keys.retainAll { it === page }; update(page); return }
         val f = captureFocus()
         views.clear()
         showTop(f)
@@ -134,10 +147,36 @@ class MainActivity : Activity() {
     }
 
     fun rebuild(page: Page) {
-        val f = if (top() === page) captureFocus() else null
-        views.remove(page)
-        if (top() === page) showTop(f)
+        if (top() === page) update(page) else views.remove(page)
     }
+
+    /** Builds [page], which is seen, and changes in its views only what is different (Morph.kt). */
+    private fun update(page: Page) {
+        val f = captureFocus()
+        val old = views[page] as? ViewGroup
+        val t0 = android.os.SystemClock.uptimeMillis()
+        val new = if (old != null && page.inPlace) page.build() else null
+        if (old == null || new == null || !Morph.can(old, new)) { views.remove(page); showTop(f); return }
+        // the row in focus, and its place among the others in case it is gone after the change
+        val row = currentFocus?.takeIf { isInside(it, old) }
+        val column = row?.parent as? ViewGroup
+        val at = column?.indexOfChild(row) ?: -1
+        // while rows come and go the focus stays put, or the page would scroll to wherever it lands
+        val way = old.descendantFocusability
+        old.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        val n = Morph.apply(old, new)
+        old.descendantFocusability = way
+        val kept = row != null && currentFocus === row
+        if (!kept && row != null) {
+            val again = (f?.first)?.let { old.findViewWithTag<View>(it) }?.takeIf { it.isFocusable }
+                ?: column?.let { c -> (minOf(at, c.childCount - 1) downTo 0).map(c::getChildAt).firstOrNull { it.isFocusable } } ?: firstFocusable(old)
+            again?.requestFocus()
+        }
+        android.util.Log.i("siduri", "[siduri] in place: $n views, focus ${if (kept) "kept" else "moved"}, ${android.os.SystemClock.uptimeMillis() - t0}ms")
+        audit(page, old)
+    }
+
+    private fun audit(page: Page, v: View) { if (Audit.on) v.post { Audit.cut("${page.javaClass.simpleName} ${ui.t.style}", v) } }
 
     private fun showTop(focus: Any? = null) {
         val page = top() ?: return
@@ -148,14 +187,23 @@ class MainActivity : Activity() {
             root.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         page.onShown()
-        v.post {
-            val f = focus as? Pair<*, *>
-            val sv = v.findViewWithTag<View>("scroll") as? ScrollView
-            if (f != null && sv != null) sv.scrollTo(0, f.second as Int)
-            val target = (f?.first as? String)?.let { v.findViewWithTag<View>(it) }
-            if (target != null && target.isFocusable) target.requestFocus()
-            else if (currentFocus == null || !isInside(currentFocus!!, v)) firstFocusable(v)?.requestFocus()
-        }
+        audit(page, v)
+        // after the layout and before anything is drawn, so that the page is never seen at another place
+        root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean { root.viewTreeObserver.removeOnPreDrawListener(this); settle(page, v, focus); return true }
+        })
+        root.invalidate()
+    }
+
+    /** The scroll and the focus of a page that was just put on the screen. */
+    private fun settle(page: Page, v: View, focus: Any?) {
+        if (top() !== page || v.parent !== root) return
+        val f = focus as? Pair<*, *>
+        val sv = v.findViewWithTag<View>("scroll") as? ScrollView
+        if (f != null && sv != null) sv.scrollTo(0, f.second as Int)
+        val target = (f?.first as? String ?: page.startAt)?.let { v.findViewWithTag<View>(it) }
+        if (target != null && target.isFocusable) target.requestFocus()
+        else if (currentFocus == null || !isInside(currentFocus!!, v)) firstFocusable(v)?.requestFocus()
     }
 
     private fun captureFocus(): Pair<String?, Int>? {
@@ -214,6 +262,10 @@ class MainActivity : Activity() {
             id == "page:zmanim" -> push(com.siduri.app.ui.ZmanimPage(this))
             id == "page:calendar" -> push(com.siduri.app.ui.CalendarPage(this))
             id == "page:settings" -> push(com.siduri.app.ui.SettingsPage(this))
+            id == "page:look" -> push(com.siduri.app.ui.LookPage(this))
+            id == "page:theme" -> push(com.siduri.app.ui.ThemePage(this))
+            id == "page:keys" -> push(com.siduri.app.ui.KeysPage(this))
+            id == "page:about" -> push(com.siduri.app.ui.AboutPage(this))
             else -> open(id)
         }
     }

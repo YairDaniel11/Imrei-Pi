@@ -20,7 +20,9 @@ import com.siduri.app.zmanim.ZmanimCalc
  * The first page: the Hebrew date, the prayer of this hour in a large card, and everything
  * else below it. Keys 1–9 open what the settings assign to them, 0 the prayer of this hour.
  */
-class HomePage(act: MainActivity) : Page(act) {
+class HomePage(act: MainActivity, private val look: Ui? = null) : Page(act) {
+    /** With [look]: only a picture of this page in another theme (ThemePicture). */
+    override val ui: Ui get() = look ?: super.ui
     private class Entry(val id: String, val title: String, val sub: String? = null)
     private var builtFor: String = ""
     private var nextAt = 0L
@@ -69,10 +71,10 @@ class HomePage(act: MainActivity) : Page(act) {
             setBackgroundColor(t.surface)
             setPadding(ui.dp(ui.padH), ui.dp(8), ui.dp(ui.padH), ui.dp(8))
         }
-        head.addView(ui.text(ZmanimCalc.hebrewDate(day.civil, day.place.israel), ui.titleSp + 1, t.text, bold = true, lines = 1),
+        head.addView(ui.text(ZmanimCalc.hebrewDate(day.civil, day.place.israel), ui.titleSp + 1, t.text, bold = true, lines = 2),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val info = ZmanimCalc.dayInfo(day.day, day.place.israel).ifEmpty { WEEKDAYS[day.civil.dayOfWeek.value % 7] }
-        head.addView(ui.text(info, ui.subSp + 0.5f, t.sub, lines = 2).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; maxWidth = ui.dp(170) })
+        head.addView(ui.text(info, ui.subSp + 0.5f, t.sub, lines = 3).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; maxWidth = (act.resources.displayMetrics.widthPixels * 0.42f).toInt() })
         frame.addView(head)
         frame.addView(View(act).apply { setBackgroundColor(t.line) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(1)))
 
@@ -95,7 +97,7 @@ class HomePage(act: MainActivity) : Page(act) {
             if (list.size % 2 == 1) row!!.addView(View(act), LinearLayout.LayoutParams(0, 1, 1f))
         } else list.forEach { e -> col.addView(listRow(e), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = ui.dp(3) }) }
 
-        if (ui.showKeys) frame.addView(ui.softkeys("תפריט", "פתיחה", "יציאה"))
+        if (ui.showKeys && look == null) frame.addView(ui.softkeys("תפריט", "פתיחה", "יציאה"))
         return frame
     }
 
@@ -104,7 +106,7 @@ class HomePage(act: MainActivity) : Page(act) {
         val fill = if (t.heroSolid) t.accent else Ui.blend(t.surface, t.accent, if (t.dark) 0.22f else 0.14f)
         // a card in the accent color keeps its color and text, and gets a ring
         fun paint(v: android.widget.TextView, normal: Int) =
-            (if (t.heroSolid) v.apply { setTextColor(t.onAccent) } else ui.inRow(v, normal)).apply { gravity = Gravity.CENTER }
+            (if (t.heroSolid) v.apply { isDuplicateParentStateEnabled = true; setTextColor(ui.solidText(t.onAccent)) } else ui.inRow(v, normal)).apply { gravity = Gravity.CENTER }
         val card = ui.vertical().apply {
             background = if (t.heroSolid) ui.buttonBg(fill) else ui.selectable(fill)
             setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(12))
@@ -112,10 +114,10 @@ class HomePage(act: MainActivity) : Page(act) {
         val name = Siddur.SERVICE_NAMES[day.current]!! +
             (if (day.current == Siddur.MAARIV) Catalog.nightLabel(day.nightFlags).let { if (it.isEmpty()) "" else " · $it" } else "")
         card.addView(paint(ui.text("התפילה עכשיו", ui.subSp + 0.5f, t.sub, bold = true, lines = 1), t.sub))
-        card.addView(paint(ui.text(name, if (ui.small) 26f else 30f, t.text, bold = true, lines = 2), t.text))
+        card.addView(paint(ui.text(name, if (ui.small) 26f else 30f, t.text, bold = true, lines = 3), t.text))
         val sub = listOf(day.untilLabel, if (p.specialLine) Today.special(day.current, day.flagsFor(day.current)) else "")
             .filter { it.isNotEmpty() }.joinToString("\n")
-        if (sub.isNotEmpty()) card.addView(paint(ui.text(sub, ui.subSp + 1.5f, t.sub, lines = 3), t.sub))
+        if (sub.isNotEmpty()) card.addView(paint(ui.text(sub, ui.subSp + 1.5f, t.sub, lines = 6), t.sub))
         ui.focusable(card, "home:now") { act.go("now") }
         return card
     }
@@ -136,8 +138,8 @@ class HomePage(act: MainActivity) : Page(act) {
         val d = digitOf(e.id)
         if (p.showNumbers && d != null) r.addView(badge(d), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = ui.dp(10) })
         val c = ui.vertical().apply { isDuplicateParentStateEnabled = true }
-        c.addView(ui.inRow(ui.text(e.title, ui.bodySp + 2, ui.t.text, bold = true, lines = 1), ui.t.text))
-        if (!e.sub.isNullOrEmpty()) c.addView(ui.inRow(ui.text(e.sub, ui.subSp, ui.t.sub, lines = 1), ui.t.sub))
+        c.addView(ui.inRow(ui.text(e.title, ui.bodySp + 2, ui.t.text, bold = true, lines = 3), ui.t.text))
+        if (!e.sub.isNullOrEmpty()) c.addView(ui.inRow(ui.text(e.sub, ui.subSp, ui.t.sub, lines = 4), ui.t.sub))
         r.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         ui.focusable(r, "home:${e.id}") { act.go(e.id) }
         return r
@@ -152,8 +154,8 @@ class HomePage(act: MainActivity) : Page(act) {
         }
         val d = digitOf(e.id)
         val title = if (p.showNumbers && d != null) "$d  ${e.title}" else e.title
-        c.addView(ui.inRow(ui.text(title, ui.bodySp + 2, ui.t.text, bold = true, lines = 2), ui.t.text))
-        if (!e.sub.isNullOrEmpty()) c.addView(ui.inRow(ui.text(e.sub, ui.subSp, ui.t.sub, lines = 1), ui.t.sub))
+        c.addView(ui.inRow(ui.text(title, ui.bodySp + 2, ui.t.text, bold = true, lines = 4), ui.t.text))
+        if (!e.sub.isNullOrEmpty()) c.addView(ui.inRow(ui.text(e.sub, ui.subSp, ui.t.sub, lines = 4), ui.t.sub))
         ui.focusable(c, "home:${e.id}") { act.go(e.id) }
         return c
     }
@@ -189,7 +191,8 @@ class HomePage(act: MainActivity) : Page(act) {
     override fun onResume() {
         if (act.top() !== this) return
         val d = act.day()
-        if (stamp(d) != builtFor) act.rebuild(this) else { nextAt = d.nextAt; waitForNext() }
+        if (stamp(d) != builtFor) act.rebuild(this)
+        nextAt = d.nextAt; waitForNext()
     }
     override fun onShown() { onResume() }
     override fun onHidden() { main.removeCallbacks(turn) }

@@ -23,6 +23,7 @@ import com.siduri.app.Catalog
 import com.siduri.app.MainActivity
 import com.siduri.app.Siddur
 import com.siduri.app.Today
+import com.siduri.app.engine.Glide
 import com.siduri.app.engine.Item
 import com.siduri.app.engine.Sections
 import com.siduri.app.engine.Teamim
@@ -38,6 +39,7 @@ import kotlin.concurrent.thread
  * menu: the sections too (on a touch screen, by the settings, with auto scroll). Back leaves the prayer.
  */
 class ReaderPage(act: MainActivity, private val id: String, private val section: String?) : Page(act) {
+    override val inPlace get() = false
     private var opened: Catalog.Opened? = null
     private var error: String? = null
     private var loading = false
@@ -217,6 +219,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
      * (with keys, not touch) only brings the item into view, so it is done again after the layout.
      */
     private fun jump(position: Int, y: Int) {
+        glide.stop()
         android.util.Log.i("siduri", "[siduri] jump to $position/${list.count} y=$y touch=${list.isInTouchMode}")
         moved()
         list.setSelectionFromTop(position, y)
@@ -319,9 +322,51 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
 
     /** What is seen of the text: without the bar, if it is shown (the room after the end is text too). */
     private fun viewH() = (list.height - ui.dp(7) - (if (barShown) barH else 0)).coerceAtLeast(ui.dp(100))
-    private fun by(dy: Int, smooth: Boolean = true) { if (smooth) list.smoothScrollBy(dy, 160) else list.scrollListBy(dy) }
-    private fun page(dir: Int) = by(dir * (viewH() - ui.dp(36)))
-    private fun step(dir: Int) = by(dir * (list.height - list.paddingTop - list.paddingBottom).coerceAtLeast(ui.dp(100)) / 4)
+    /** A page, or a quarter of what is seen; the text goes on as long as the key is held. */
+    private fun page(dir: Int) { glide.press(dir, viewH() - ui.dp(36), viewH() * 2); roll() }
+    private fun step(dir: Int) { glide.press(dir, viewH() / 4, viewH() * 9 / 10); roll() }
+
+    private val glide = Glide()
+    private var rolling = false
+    private var frameAt = 0L
+    /** For the log: frames, those that came late, the longest wait and the longest work in one of them. */
+    private var frames = 0
+    private var late = 0
+    private var longest = 0f
+    private var heaviest = 0L
+    private var moved = 0
+
+    /**
+     * One step of the text on every frame of the screen. (ListView's own smooth scrolling starts
+     * over with each repeat of a held key, 20 times a second, and that is seen as sticking.)
+     */
+    private val frame = object : android.view.Choreographer.FrameCallback {
+        override fun doFrame(nanos: Long) {
+            val ms = if (frameAt == 0L) 16.7f else ((nanos - frameAt) / 1e6f)
+            if (frameAt != 0L) { frames++; if (ms > 25f) late++; longest = maxOf(longest, ms) }
+            frameAt = nanos
+            val t0 = System.nanoTime()
+            // after a frame that came late: on from here, without a leap
+            val px = glide.frame(ms.coerceIn(1f, 50f))
+            if (px != 0) {
+                if (list.canScrollVertically(if (px > 0) 1 else -1)) { list.scrollListBy(px); moved += px } else glide.stop()
+            }
+            heaviest = maxOf(heaviest, System.nanoTime() - t0)
+            if (glide.moving && act.top() === this@ReaderPage) android.view.Choreographer.getInstance().postFrameCallback(this) else rest()
+        }
+    }
+
+    private fun roll() {
+        if (rolling) return
+        rolling = true
+        frameAt = 0L; frames = 0; late = 0; longest = 0f; heaviest = 0L; moved = 0
+        android.view.Choreographer.getInstance().postFrameCallback(frame)
+    }
+
+    private fun rest() {
+        rolling = false
+        android.util.Log.i("siduri", "[siduri] rolled $moved px in $frames frames, $late late, longest %.0f ms, heaviest work %.1f ms".format(java.util.Locale.US, longest, heaviest / 1e6))
+    }
 
     private fun currentSection(): Int = opened?.let { Sections.current(it.rendered.nav, itemAt(topPos().first)) } ?: -1
 
@@ -345,6 +390,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     }
 
     private fun setSize(v: Int) {
+        glide.stop()
         val (keep, top) = topPos()
         size = v.coerceIn(12, 48)
         still = android.os.SystemClock.uptimeMillis() + 500
@@ -360,14 +406,22 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
             // only while the prayer is seen: a menu, the notifications or another app over it stop it
             if (!auto || !act.inFront || act.top() !== this@ReaderPage) return
             if (!list.canScrollVertically(1)) { stopAuto(); return }
-            // speed 1..10: about 10 to 100 dp a second
-            list.scrollListBy(ui.dp(speed).coerceAtLeast(1))
-            main.postDelayed(this, 100)
+            // speed 1..10: about 10 to 100 dp a second, a pixel or a few at a time
+            val now = android.os.SystemClock.uptimeMillis()
+            autoRest += ui.dpf(speed * 10f) * (now - autoAt).coerceIn(0L, 100L) / 1000f
+            autoAt = now
+            val px = autoRest.toInt()
+            if (px > 0) { autoRest -= px; list.scrollListBy(px) }
+            main.postDelayed(this, 33)
         }
     }
 
+    private var autoAt = 0L
+    private var autoRest = 0f
+
     private fun startAuto() {
         if (auto) return
+        glide.stop()
         auto = true
         act.keepScreenOn(true)
         ui.toast("גלילה אוטומטית, מהירות $speed. ▲▼ משנים, 0 עוצר")
@@ -377,7 +431,8 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     /** Goes on scrolling, if it is on and the prayer is in front. */
     private fun runAuto() {
         main.removeCallbacks(tick)
-        if (auto) main.postDelayed(tick, 100)
+        autoAt = android.os.SystemClock.uptimeMillis()
+        if (auto) main.postDelayed(tick, 33)
     }
 
     private fun stopAuto() {
@@ -428,7 +483,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
 
     override fun onWindowFocus(on: Boolean) {
         if (auto) android.util.Log.i("siduri", "[siduri] auto scroll ${if (on) "goes on" else "waits"} at ${topPos()}")
-        if (on) runAuto() else main.removeCallbacks(tick)
+        if (on) runAuto() else { main.removeCallbacks(tick); glide.release() }
     }
 
     private fun speed(d: Int) {
@@ -443,10 +498,11 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         val down = e.action == KeyEvent.ACTION_DOWN
         val first = down && e.repeatCount == 0
         when (k) {
-            KeyEvent.KEYCODE_DPAD_DOWN -> { if (down) { if (auto) { if (first) speed(1) } else step(1) }; return true }
-            KeyEvent.KEYCODE_DPAD_UP -> { if (down) { if (auto) { if (first) speed(-1) } else step(-1) }; return true }
-            KeyEvent.KEYCODE_8 -> { if (down) page(1); return true }
-            KeyEvent.KEYCODE_2 -> { if (down) page(-1); return true }
+            // a held key: the first press starts, and the text goes on until the key is up (Glide)
+            KeyEvent.KEYCODE_DPAD_DOWN -> { if (first) { if (auto) speed(1) else step(1) } else if (!down) glide.release(); return true }
+            KeyEvent.KEYCODE_DPAD_UP -> { if (first) { if (auto) speed(-1) else step(-1) } else if (!down) glide.release(); return true }
+            KeyEvent.KEYCODE_8 -> { if (first) page(1) else if (!down) glide.release(); return true }
+            KeyEvent.KEYCODE_2 -> { if (first) page(-1) else if (!down) glide.release(); return true }
             // the text goes from right to left: the keys on the left (◀, 4) go on, those on the right go back
             KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_DPAD_LEFT -> { if (first) section(1); return true }
             KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_DPAD_RIGHT -> { if (first) section(-1); return true }
@@ -457,13 +513,13 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
             KeyEvent.KEYCODE_STAR -> { if (first) setSize(size - 2); return true }
             KeyEvent.KEYCODE_POUND -> { if (first) setSize(size + 2); return true }
             KeyEvent.KEYCODE_0 -> { if (first) { if (auto) stopAuto() else startAuto() }; return true }
-            KeyEvent.KEYCODE_1 -> { if (first) { list.setSelection(0); list.post { onScrolled() } }; return true }
-            KeyEvent.KEYCODE_9 -> { if (first) { list.setSelection(list.count - 1); list.post { onScrolled() } }; return true }
+            KeyEvent.KEYCODE_1 -> { if (first) { glide.stop(); list.setSelection(0); list.post { onScrolled() } }; return true }
+            KeyEvent.KEYCODE_9 -> { if (first) { glide.stop(); list.setSelection(list.count - 1); list.post { onScrolled() } }; return true }
             KeyEvent.KEYCODE_MENU -> { if (e.action == KeyEvent.ACTION_UP) menu(); return true }
             KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_UP -> {
                 val dir = if (k == KeyEvent.KEYCODE_VOLUME_DOWN) 1 else -1
                 when (p.volumeKeys) {
-                    "page" -> { if (down) page(dir); return true }
+                    "page" -> { if (first) page(dir) else if (!down) glide.release(); return true }
                     "scroll", "speed" -> {
                         // up: start, or faster; down: slower
                         if (first) { if (!auto) { if (dir < 0) startAuto() } else speed(-dir) }
@@ -514,10 +570,12 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
                     ev.y < h / 3f -> page(-1)
                     ev.y > h * 2 / 3f -> page(1)
                 }
+                glide.release()
                 return true
             }
         })
         list.setOnTouchListener { _, ev ->
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) glide.stop()
             scale.onTouchEvent(ev)
             tap.onTouchEvent(ev)
             if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
@@ -558,8 +616,8 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     private fun saveReading() { p.saveReading(size, speed) }
 
     override fun onShown() { act.keepScreenOn(true); startWatch() }
-    override fun onHidden() { stopAuto(); stopWatch(); savePosition(); saveReading(); act.keepScreenOn(false) }
-    override fun onPause() { stopAuto(); stopWatch(); savePosition(); saveReading() }
+    override fun onHidden() { glide.stop(); stopAuto(); stopWatch(); savePosition(); saveReading(); act.keepScreenOn(false) }
+    override fun onPause() { glide.stop(); stopAuto(); stopWatch(); savePosition(); saveReading() }
     override fun onResume() { startWatch() }
 }
 

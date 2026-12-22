@@ -26,7 +26,7 @@ import kotlin.concurrent.thread
 /** The colors of the widgets: the background and how much of it is seen (0 to 255), the title and the small lines. */
 class WidgetLook(val back: Int, val alpha: Int, val title: Int, val sub: Int) {
     companion object {
-        val CHOICES = listOf("dark" to "כהה", "clear" to "שקוף", "light" to "בהיר", "theme" to "לפי סגנון האפליקציה")
+        val CHOICES = listOf("dark" to "כהה", "clear" to "שקוף", "light" to "בהיר", "theme" to "לפי ערכת הנושא")
 
         fun of(id: String, t: Theme): WidgetLook = when (id) {
             // the wallpaper is seen through it, and is dimmed so that the words are read also on a white one

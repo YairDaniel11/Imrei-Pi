@@ -1,10 +1,12 @@
 package com.siduri.app.ui
 
-import android.view.KeyEvent
+import android.view.Gravity
 import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
 import com.siduri.app.Catalog
 import com.siduri.app.MainActivity
+import com.siduri.app.R
 import com.siduri.app.data.Mine
 import com.siduri.app.prayer.Tehillim
 import com.siduri.app.util.Gematria
@@ -141,29 +143,75 @@ class KeysPage(act: MainActivity) : ListPage(act, "מקשי קיצור") {
     }
 }
 
+/** The app in a few words, what the keys do in a prayer, and the credits in a window of their own. */
 class AboutPage(act: MainActivity) : ListPage(act, "אודות") {
+    override val keys get() = Triple("פתיחה", "", "חזרה")
+
     override fun fill(c: LinearLayout) {
+        val t = ui.t
         val v = runCatching { act.packageManager.getPackageInfo(act.packageName, 0).versionName }.getOrDefault("")
-        c.addView(ui.text("אמרי פי $v", ui.titleSp, ui.t.text, bold = true).apply { setPadding(ui.dp(ui.padH), ui.dp(8), ui.dp(ui.padH), ui.dp(4)) })
-        c.addView(ui.note("סידור לאנדרואיד, גם לטלפונים עם מקשים ולאנדרואיד 4.4. עובד בלי אינטרנט."))
-        c.addView(ui.header("מקשים בתפילה"))
-        c.addView(ui.note("▲▼ גלילה · 2/8 דף · 4 או ◀ הקטע הבא · 6 או ▶ הקטע הקודם · 5 או תפריט: רשימת הקטעים, ובה מספר פותח את הקטע שלו · * # גודל אותיות · 0 גלילה אוטומטית · 1 לתחילה · חזרה יוצא"))
-        c.addView(ui.header("קרדיטים"))
-        for (l in CREDITS) c.addView(ui.note(l))
+        val wide = LinearLayout.LayoutParams.MATCH_PARENT
+        val high = LinearLayout.LayoutParams.WRAP_CONTENT
+
+        val card = ui.vertical().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = ui.rounded(Ui.blend(t.surface, t.accent, if (t.dark) 0.16f else 0.08f), t.radius)
+            setPadding(ui.dp(12), ui.dp(14), ui.dp(12), ui.dp(14))
+        }
+        card.addView(ImageView(act).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(ui.dp(56), ui.dp(56)))
+        fun line(s: String, sp: Float, color: Int, bold: Boolean = false) = card.addView(ui.text(s, sp, color, bold = bold).apply {
+            gravity = Gravity.CENTER; setPadding(0, ui.dp(5), 0, 0)
+        }, LinearLayout.LayoutParams(wide, high))
+        line("אמרי פי", ui.titleSp + 5, t.text, bold = true)
+        line("גרסה $v", ui.subSp + 0.5f, t.sub)
+        line("סידור לאנדרואיד, גם לטלפונים עם מקשים. עובד בלי אינטרנט.", ui.bodySp, t.text)
+        c.addView(card, LinearLayout.LayoutParams(wide, high).apply { bottomMargin = ui.dp(6) })
+
+        add(c, ui.row("קרדיטים", "מקורות התפילות, הזמנים והגופנים", "›", "about:credits") { credits() })
+
+        c.addView(ui.header("המקשים בתפילה"))
+        for ((key, what) in KEYS) {
+            val r = ui.horizontal().apply { setPadding(ui.dp(ui.padH), ui.dp(3), ui.dp(ui.padH), ui.dp(3)) }
+            r.addView(ui.text(key, ui.subSp + 0.5f, t.text, bold = true, lines = 1).apply {
+                gravity = Gravity.CENTER
+                background = ui.rounded(Ui.blend(t.surface, t.text, if (t.dark) 0.14f else 0.09f), 8)
+                setPadding(ui.dp(6), ui.dp(4), ui.dp(6), ui.dp(4))
+            }, LinearLayout.LayoutParams(ui.dp(66), high))
+            r.addView(ui.text(what, ui.bodySp, t.text).apply { setPadding(ui.dp(10), 0, ui.dp(10), 0) }, LinearLayout.LayoutParams(0, high, 1f))
+            c.addView(r, LinearLayout.LayoutParams(wide, high))
+        }
+    }
+
+    private fun credits() {
+        val col = ui.vertical()
+        for ((title, text) in CREDITS) {
+            col.addView(ui.header(title))
+            col.addView(ui.text(text, ui.bodySp - 1, ui.t.text).apply { setPadding(ui.dp(ui.padH), 0, ui.dp(ui.padH), ui.dp(4)) })
+        }
+        ui.read("קרדיטים", col)
     }
 
     private companion object {
+        val KEYS = listOf(
+            "▲ ▼" to "גלילה. לחיצה ארוכה ממשיכה לגלול",
+            "2 / 8" to "דף למעלה, דף למטה",
+            "◀ או 4" to "הקטע הבא",
+            "▶ או 6" to "הקטע הקודם",
+            "5" to "רשימת הקטעים, גם במקש התפריט. בתוכה מספר פותח את הקטע שלו",
+            "# *" to "הגדלה והקטנה של האותיות",
+            "0" to "גלילה אוטומטית",
+            "1" to "לתחילת התפילה",
+        )
+
         /** The same as in README.md, in short. */
         val CREDITS = listOf(
-            "האפליקציה התחילה כפורק של Imrei-Pi (github.com/tp-yp/Imrei-Pi). רוב הקוד נכתב מחדש, וחלקים ממנו נשארו.",
-            "נוסחי התפילה וכללי ההוספות לפי הימים: \"סידורון\", תוסף לאוצריא (github.com/Y-PLONI/siduron_plugin). המקורות שלו: אפליקציית \"תפילון\", smart-siddur של RefaelGamliel וספריית אוצריא.",
-            "לוח השנה העברי: hebcal, ברישיון GPLv2, בזמן הבנייה.",
-            "תהילים: תנ\"ך עם טעמי המקרא (tanach.us), דרך Sefaria, נחלת הכלל.",
-            "טעמי המקרא בפסוקי התפילות: \"מקרא על פי המסורה\", ויקיטקסט, דרך Sefaria, ברישיון CC BY-SA. נבחרו רק הפסוקים שבתפילה.",
-            "זמני היום: KosherJava Zmanim, ברישיון LGPL 2.1.",
-            "גופנים ברישיון SIL OFL 1.1: David Libre (Ismar David, Meir Sadan ואחרים), Frank Ruhl Libre (Yanek Iontef), Noto Serif Hebrew (Monotype), Noto Rashi Hebrew (Borys Kosmynka), Ezra SIL (SIL International), Miriam Libre (Michal Sahar), Arimo (Steve Matteson), Alef (HaGilda, Mushon Zer-Aviv), Heebo (Oded Ezer), Assistant (Ben Nathan, Paul Hunt), Rubik (Hubert and Fischer).",
-            "גופנים ברישיון GPL 2 עם חריגת גופנים: הדסים, שופר וכתר (Yoram Gnat, פרויקט Culmus).",
+            "הקוד" to "האפליקציה התחילה כפורק של Imrei-Pi (github.com/tp-yp/Imrei-Pi). רוב הקוד נכתב מחדש, וחלקים ממנו נשארו.",
+            "נוסחי התפילה" to "נוסחי התפילה וכללי ההוספות לפי הימים: \"סידורון\", תוסף לאוצריא (github.com/Y-PLONI/siduron_plugin). המקורות שלו: אפליקציית \"תפילון\", smart-siddur של RefaelGamliel וספריית אוצריא.",
+            "תהילים" to "תנ\"ך עם טעמי המקרא (tanach.us), דרך Sefaria, נחלת הכלל.",
+            "טעמי המקרא" to "בפסוקי התפילות: \"מקרא על פי המסורה\", ויקיטקסט, דרך Sefaria, ברישיון CC BY-SA. נבחרו רק הפסוקים שבתפילה.",
+            "לוח השנה והזמנים" to "לוח השנה העברי: hebcal, ברישיון GPLv2, בזמן הבנייה. זמני היום: KosherJava Zmanim, ברישיון LGPL 2.1.",
+            "גופנים ברישיון SIL OFL 1.1" to "David Libre (Ismar David, Meir Sadan ואחרים), Frank Ruhl Libre (Yanek Iontef), Noto Serif Hebrew (Monotype), Noto Rashi Hebrew (Borys Kosmynka), Ezra SIL (SIL International), Miriam Libre (Michal Sahar), Arimo (Steve Matteson), Alef (HaGilda, Mushon Zer-Aviv), Heebo (Oded Ezer), Assistant (Ben Nathan, Paul Hunt), Rubik (Hubert and Fischer).",
+            "גופנים ברישיון GPL 2 עם חריגת גופנים" to "הדסים, שופר וכתר (Yoram Gnat, פרויקט Culmus).",
         )
     }
 }
-

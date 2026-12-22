@@ -36,6 +36,10 @@ data class Theme(
     val rows: String = "card",
     /** The card of the present prayer filled with the accent, not only tinted by it. */
     val heroSolid: Boolean = false,
+    /** Added to every size of the menus, in sp: a typeface of thin strokes looks smaller than it is. */
+    val larger: Float = 0f,
+    /** Buttons and the card of the present prayer turn to [focusFill] with [focusText] in focus, instead of keeping the accent. */
+    val softFocus: Boolean = false,
 )
 
 object Themes {
@@ -79,14 +83,14 @@ object Themes {
     // דיו
     val DYO_LIGHT = Theme("dyo", false,
         bg = c(0xFFFFFFFF), surface = c(0xFFFFFFFF), text = c(0xFF000000), sub = c(0xFF3D3D3D), line = c(0xFF9A9A9A),
-        accent = c(0xFF000000), onAccent = c(0xFFFFFFFF), focusRing = false, focusFill = c(0xFF000000), focusText = c(0xFFFFFFFF),
+        accent = c(0xFF000000), onAccent = c(0xFFFFFFFF), focusRing = true, focusFill = c(0xFFDADADA), focusText = c(0xFF000000),
         barBg = c(0xFF000000), barText = c(0xFFFFFFFF), soon = c(0xFFB00012),
-        readerBg = c(0xFFFFFFFF), readerText = c(0xFF000000), readerInstr = c(0xFF555555), readerAccent = c(0xFF000000), uiFont = "serif", radius = 0, rows = "line", heroSolid = true)
+        readerBg = c(0xFFFFFFFF), readerText = c(0xFF000000), readerInstr = c(0xFF555555), readerAccent = c(0xFF000000), uiFont = "serif", radius = 0, rows = "line", heroSolid = true, larger = 3f, softFocus = true)
     val DYO_DARK = Theme("dyo", true,
         bg = c(0xFF000000), surface = c(0xFF000000), text = c(0xFFFFFFFF), sub = c(0xFFD0D0D0), line = c(0xFF6E6E6E),
-        accent = c(0xFFFFFFFF), onAccent = c(0xFF000000), focusRing = false, focusFill = c(0xFFFFFFFF), focusText = c(0xFF000000),
+        accent = c(0xFFFFFFFF), onAccent = c(0xFF000000), focusRing = true, focusFill = c(0xFF3A3A3A), focusText = c(0xFFFFFFFF),
         barBg = c(0xFFFFFFFF), barText = c(0xFF000000), soon = c(0xFFFF8A80),
-        readerBg = c(0xFF000000), readerText = c(0xFFFFFFFF), readerInstr = c(0xFFC8C8C8), readerAccent = c(0xFFFFFFFF), uiFont = "serif", radius = 0, rows = "line", heroSolid = true)
+        readerBg = c(0xFF000000), readerText = c(0xFFFFFFFF), readerInstr = c(0xFFC8C8C8), readerAccent = c(0xFFFFFFFF), uiFont = "serif", radius = 0, rows = "line", heroSolid = true, larger = 3f, softFocus = true)
     // ים
     val YAM_LIGHT = Theme("yam", false,
         bg = c(0xFFFFFFFF), surface = c(0xFFE3F4F4), text = c(0xFF06302F), sub = c(0xFF2C5553), line = c(0xFFA9D3D1),
@@ -161,6 +165,9 @@ object Themes {
         Triple("חרס", HERES_LIGHT, HERES_DARK), Triple("פחם", PEHHAM_LIGHT, PEHHAM_DARK), Triple("חצות", HATZOT_LIGHT, HATZOT_DARK),
         Triple("יער", YAAR_LIGHT, YAAR_DARK)) }
     val STYLES: List<Pair<String, String>> by lazy { ALL.map { (name, light, _) -> light.style to name } }
+    /** [style], or the first theme when there is none of that name. */
+    fun known(style: String): String = (ALL.firstOrNull { it.second.style == style } ?: ALL[0]).second.style
+    fun name(style: String): String = (ALL.firstOrNull { it.second.style == style } ?: ALL[0]).first
     val MODES = listOf("system" to "לפי המכשיר", "light" to "בהיר", "dark" to "כהה", "sun" to "בהיר ביום, כהה בלילה")
 
     /** [night]: it is between sunset and dawn (for mode "sun"); [systemDark]: the device is in dark mode. */

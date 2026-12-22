@@ -8,7 +8,7 @@ import com.siduri.app.Siddur
 import com.siduri.app.engine.DivineName
 import com.siduri.app.engine.Item
 
-/** How a prayer looks, with a sample of one that stays at the top and changes with every choice. */
+/** How a prayer is written, with a sample of one that stays at the top and changes with every choice. */
 class LookPage(act: MainActivity) : ListPage(act, "גופן וצבעים") {
     override val keys get() = Triple("שינוי", "", "חזרה")
 
@@ -16,7 +16,7 @@ class LookPage(act: MainActivity) : ListPage(act, "גופן וצבעים") {
         val frame = super.build() as LinearLayout
         // under the title bar and its line, above the rows that scroll
         frame.addView(sample(), 2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-            (act.resources.displayMetrics.heightPixels * 0.36f).toInt()))
+            (act.resources.displayMetrics.heightPixels * (if (ui.small) 0.31f else 0.36f)).toInt()))
         frame.addView(View(act).apply { setBackgroundColor(ui.t.line) }, 3, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(1)))
         return frame
     }
@@ -31,6 +31,8 @@ class LookPage(act: MainActivity) : ListPage(act, "גופן וצבעים") {
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return android.widget.FrameLayout(act).apply {
             setBackgroundColor(ui.t.readerBg)
+            // another sample for every change of what is seen in it
+            setTag(com.siduri.app.R.id.kind, listOf(p.font, p.fontSize, p.lineSpacing, p.justify, p.colorInstr, p.colorSpecial, p.divineName, p.nusach).joinToString())
             contentDescription = "תצוגה מקדימה"
             // taller than its place: what is over the edge is cut
             addView(android.widget.ScrollView(act).apply { isFocusable = false; isVerticalScrollBarEnabled = false; addView(col) })
@@ -51,10 +53,9 @@ class LookPage(act: MainActivity) : ListPage(act, "גופן וצבעים") {
         fun add(v: View) = add(c, v)
         add(ui.choiceRow("גופן התפילה", Fonts.available(act).map { it.id to it.label }, p.font) { p.font = it })
         add(ui.stepperRow("גודל אותיות", p.fontSize.toString(), "גם * ו-# בתוך התפילה, או צביטה", { p.fontSize = p.fontSize - 1 }, { p.fontSize = p.fontSize + 1 }))
-        add(ui.stepperRow("ריווח שורות", "%.1f".format(p.lineSpacing / 10f), null, { p.lineSpacing = p.lineSpacing - 1 }, { p.lineSpacing = p.lineSpacing + 1 }))
+        add(ui.stepperRow("ריווח שורות", "%.1f".format(java.util.Locale.US, p.lineSpacing / 10f),
+            if (p.lineSpacing < 10) "צפוף: הניקוד יכול לגעת בשורה שמתחתיו" else null, { p.lineStep(-1) }, { p.lineStep(1) }))
         add(ui.switchRow("יישור לשני הצדדים", p.justify, "השורות נגמרות באותו קו") { p.justify = it })
-        add(ui.choiceRow("סגנון", Themes.STYLES, p.style) { p.style = it })
-        add(ui.choiceRow("בהיר או כהה", Themes.MODES, p.mode) { p.mode = it })
         add(ui.choiceRow("צבע הוראות וכותרות", Colors.CHOICES, p.colorInstr) { p.colorInstr = it })
         add(ui.choiceRow("צבע תוספות", Colors.CHOICES, p.colorSpecial, "כמו \"משיב הרוח\" ו\"יעלה ויבוא\"") { p.colorSpecial = it })
     }

@@ -44,6 +44,53 @@ setp() { local kv k v x="<?xml version='1.0' encoding='utf-8' standalone='yes' ?
 # opens a row of the page by its words: down until it is seen, then a tap
 find() { local i; for i in 1 2 3 4 5 6 7 8 9; do tapby "$1" | grep -q tapped && { echo "  opened $1"; return; }; for j in 1 2 3 4 5; do $A shell input keyevent 20; done; done; echo "  no $1"; }
 at() { $A logcat -d -v time | tr -d '\r' | grep -E "\[siduri\] (at|jump|x?[a-z:]* begins)" | tail -"$1" | sed 's/^.*\[siduri\]/   /'; }
+# ---- the notes on 1.1, second list ----
+real() { $A shell wm size 240x320 >/dev/null; $A shell wm density 120 >/dev/null; sleep 6; }   # the user's phone
+usual() { $A shell wm size reset >/dev/null; $A shell wm density reset >/dev/null; sleep 6; }
+KBD=""
+kbd() { KBD=$($A shell getevent -p 2>/dev/null | tr -d '\r' | awk '/add device/{d=$NF} /name:.*(qwerty|AT Translated|keyboard)/{print d; exit}'); echo "  keyboard: $KBD"; }
+hold() { $A shell "sendevent $KBD 1 $1 1; sendevent $KBD 0 0 0; sleep $2; sendevent $KBD 1 $1 0; sendevent $KBD 0 0 0"; }
+WIN=com.siduri.app/com.siduri.app.MainActivity
+# the times at which the screen really showed a new frame, from the system itself
+frames() { $A shell dumpsys SurfaceFlinger --latency $WIN | tr -d '\r' | awk 'NR>1 && NF==3 && $2>0 && $2<9e18 {t=$2/1e6; if (p) {g=t-p; n++; s+=g; if (g>m) m=g; if (g>40) l++}; p=t} END {if (n) printf "  screen: %d frames, average %.0f ms, longest %.0f ms, over 40 ms: %d\n", n, s/n, m, l+0; else print "  screen: no data"}'; }
+scrolls() { kbd; for te in none all; do for j in false true; do setp teamim=$te justify=$j style=clean mode=light; key 8 5; key 11 1; key 11 1
+  $A shell dumpsys SurfaceFlinger --latency-clear $WIN >/dev/null; hold 108 2; echo "  teamim=$te justify=$j:"; frames; sleep 1; $A logcat -d | tr -d '\r' | grep "\[siduri\] rolled" | tail -1 | sed 's/^.*\[siduri\]/   /'; $A shell am force-stop com.siduri.app; done; done; }
+item() { $A shell am start -n com.siduri.app/.MainActivity --es item "$1" >/dev/null 2>&1; sleep "${2:-2}"; }
+inplace() { $A logcat -d | tr -d '\r' | grep "\[siduri\] in place" | tail -"$1" | sed 's/^.*\[siduri\]/   /'; }
+value() { $A shell cat $PREFS | tr -d '\r' | grep -o "name=\"$1\"[^/]*" | head -1; }
+notes2() {
+  step "a held key: the text goes on evenly (as on the user's phone: 240x320)"; real; scrolls
+  step "a press on + and on a switch: only that row changes, the focus stays"; $A logcat -c
+  setp alert=true lineSpacing=10; item page:settings 3; find "רטט אחרי (דקות)" ; $A shell input keyevent 20; tapby "רטט אחרי (דקות): הגדלה"; key 19 1; inplace 1; texts | grep -A4 "רטט אחרי"
+  tapby "דפדוף בנגיעה"; tapby "מהירות גלילה אוטומטית: הגדלה"; tapby "שמירת ערנות"; inplace 4
+  echo "  zmanim, two days on:"; item page:zmanim 3; key 11 1; key 11 1; inplace 2; texts | head -3
+  echo "  the calendar:"; item page:calendar 3; key 11 1; inplace 1; texts | head -3
+  step "the settings: the first group"; setp style=clean mode=light; item page:settings 3; texts | head -12
+  step "line spacing: from 1 down to 0.5, then up"; item page:look 3; tapby "ריווח שורות: הקטנה"; value lineSpacing; tapby "ריווח שורות: הקטנה"; value lineSpacing; texts | grep -A2 "ריווח"; tapby "ריווח שורות: הקטנה"; value lineSpacing; for i in 1 2 3; do tapby "ריווח שורות: הגדלה"; value lineSpacing; done; inplace 1
+  for v in 5 7 10; do setp lineSpacing=$v; key 8 5; key 11 1; key 11 1; shot "81-spacing-$v"; done
+  step "a theme: its picture, back, then taken"; setp style=clean mode=light; item page:theme 3; texts | head -8; shot 82-themes
+  key 20 1; key 20 1; key 20 1; key 23 3; texts | head -20; shot 83-picture; soft 2>/dev/null; key 4 2; echo "  after back:"; value style; texts | head -2
+  key 23 3; key 23 4; echo "  after the second press:"; value style; texts | grep "✓\|ערכת"; $A logcat -d | tr -d '\r' | grep "theme .* chosen" | tail -1
+  key 20 1; key 23 3; tapby "בחירה"; echo "  by touch:"; value style
+  step "דיו: a row in focus"; for m in light dark; do setp style=dyo mode=$m; item page:settings 3; key 20 1; key 20 1; look "84-dyo-$m" colors ""; key 4 2; look "85-dyo-home-$m" colors ""; done
+  step "te'amim: the explanation is in the list"; setp style=clean mode=light; item page:settings 3; find "טעמי המקרא"; texts; key 4 1
+  step "a reminder: vibration, sound, both"
+  NOW=$($A shell date +%Y%m%d.%H%M%S | tr -d '\r')
+  for al in both vibrate sound; do $A shell date -s 20270429.180000 >/dev/null; setp omerReminder=true omerAt=1262 omerAlert=$al; $A shell date -s 20270429.180205 >/dev/null
+    $A shell am broadcast -a com.siduri.app.REMINDER -n com.siduri.app/.ReminderReceiver >/dev/null; sleep 4
+    $A logcat -d | tr -d '\r' | grep "\[siduri\] reminder" | tail -1 | sed 's/^.*\[siduri\]/   /'; $A shell dumpsys notification | tr -d '\r' | grep -A12 "pkg=com.siduri.app" | grep -o "defaults=[^ ]*" | head -1; $A shell am force-stop com.siduri.app; done
+  $A shell date -s "$NOW" >/dev/null
+  setp omerReminder=true; item page:settings 3; find "צורת התזכורת לעומר"; texts; tapby "רטט בלבד"; value omerAlert; item page:zmanim 3; key 23 2; texts | tail -14; key 4 1
+  step "אודות, and the credits in their window"; item page:about 3; texts; shot 86-about; key 23 2; texts | head -8; key 20 1; key 20 1; texts | tail -6; key 4 1
+  step "words that have no room, in every theme"; $A shell setprop log.tag.siduri.audit DEBUG; $A logcat -c
+  for st in clean night classic dyo yam zayit heres pehham hatzot yaar; do setp style=$st mode=light alert=true omerReminder=true showNumbers=true sickNames=x
+    for pg in settings look theme keys about zmanim calendar tehillim more; do item page:$pg 1; done; item page:settings 1; find "נוסח" >/dev/null; key 4 1; echo "  $st: $($A logcat -d | grep -c '\[siduri\] cut')"; done
+  $A logcat -d | tr -d '\r' | grep "\[siduri\] cut" | sed 's/^.*\[siduri\] //' | sort | uniq -c | sort -rn | head -60
+  $A shell setprop log.tag.siduri.audit INFO; usual
+}
+crashes() { echo "== crashes: $($A logcat -d | grep -c 'FATAL EXCEPTION')"; $A logcat -d -v time | grep -A20 "FATAL EXCEPTION" | head -80; }
+soft() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; $A shell cat /data/local/tmp/u.xml | tr -d '\r' > "$OUT/u.xml"
+  python3 -W ignore tools/device/look.py softkeys "$OUT/u.xml"; }
 if [ -f old.apk ]; then
   echo "== over the build before: its settings stay"
   $A root >/dev/null 2>&1; sleep 3; $A wait-for-device
@@ -52,6 +99,7 @@ if [ -f old.apk ]; then
   RESUME=""; for i in 1 2 3 4 5; do setp; key 10 4; texts | head -3; $A shell am force-stop com.siduri.app; done
   setp; key 10 4; key 13 2; key 4 2; key 10 4; texts | head -3; at 3; unset RESUME
   setp style=clean mode=light; key 82 2; key 23 3; key 23 3; look 00-heading-old word "עמידה"
+  echo "-- the build before: a held key"; real; scrolls; usual
   P=/data/data/com.siduri.app/shared_prefs/settings.xml
   echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"nusach\">edot_mizrach</string><string name=\"style\">night</string><int name=\"fontSize\" value=\"27\" /></map>" > "$OUT/old.xml"
   $A shell am force-stop com.siduri.app; $A push "$OUT/old.xml" $P >/dev/null 2>&1; $A shell chmod 666 $P
@@ -64,6 +112,9 @@ $A install -r "$APK" || exit 1
 T0=$(date +%s)
 $A root >/dev/null 2>&1; sleep 3; $A wait-for-device
 $A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 8; $A shell am force-stop com.siduri.app
+if [ "${SMOKE:-full}" = short ]; then
+  notes2; setp; key 8 4; key 15 2; texts | head -5; key 4 2; crashes; $A logcat -d -v time > "$OUT/logcat.txt"; echo "== elapsed $(( $(date +%s) - T0 ))s"; exit 0
+fi
 step "the beginning of ערבית: five times as installed, then left at a later section and opened again"
 RESUME=""; for i in 1 2 3 4 5; do setp nusach=sfard; key 10 4; at 1; texts | head -4; $A shell am force-stop com.siduri.app; done
 setp; key 10 4; at 1; key 11 2; key 11 2; at 1; key 4 2; key 10 4; at 1
@@ -105,11 +156,6 @@ fi
 $A logcat -d -v time | grep -i "AppWidgetHostView\|Error inflating\|RemoteViews" | head -10
 for w in dark clear light theme; do setp widgetLook=$w style=yam mode=light; key 82 1; key 4 2; home 4; echo "  $w:"; look "70-widget-$w" widget ""; done
 echo "  changed in the settings, with the widget there:"; setp widgetLook=dark; key 82 2; key 23 3; find "גוון הווידג'טים"; tapby "בהיר"; sleep 2; home 4; look 71-widget-changed widget ""
-crashes() { echo "== crashes: $($A logcat -d | grep -c 'FATAL EXCEPTION')"; $A logcat -d -v time | grep -A20 "FATAL EXCEPTION" | head -80; }
-# "short" (a build started by hand): the rest was checked by the push of the same code
-if [ "${SMOKE:-full}" = short ]; then
-  setp; key 8 4; key 15 2; texts | head -5; key 4 2; key 82 2; key 23 3; find "אודות"; texts; crashes; echo "== elapsed $(( $(date +%s) - T0 ))s"; exit 0
-fi
 $A shell am force-stop com.siduri.app; $A shell rm -f $PREFS
 step launch; T0=$(date +%s)
 $A shell am start -n com.siduri.app/.MainActivity
@@ -165,8 +211,6 @@ echo "-- 14 again: a phone set to the sections only"; setp prayerMenu=sections; 
 echo "-- 7: the settings: manage them, and put CCC first"; setp omerReminder=true; key 82 2; key 23 3; find "ניהול התפילות שלי"; texts; tapby "3. CCC"; texts; tapby "שינוי המקום ברשימה"; texts; tapby "ראשונה ברשימה"; texts | head -6; key 4 2
 echo "-- 10, 11: the hour of the Omer reminder"; setp omerReminder=true; key 82 2; key 23 3; find "מתי"; texts; tapby "הזנת שעה חופשית"; look 34-hour button "אישור"; key 4 2; key 4 2
 step "fixes round 3"
-soft() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; $A shell cat /data/local/tmp/u.xml | tr -d '\r' > "$OUT/u.xml"
-  python3 -W ignore tools/device/look.py softkeys "$OUT/u.xml"; }
 barlog() { $A logcat -d -v time | tr -d '\r' | grep "\[siduri\] top bar" | tail -"$1" | sed 's/^/  /'; }
 echo "-- the captions at the bottom: home, zmanim, a prayer, the settings; then a phone with the menu key on the right"
 setp; soft; key 16 3; soft; key 4 2; key 10 4; soft; key 4 2; key 82 2; key 23 3; soft
@@ -202,6 +246,7 @@ for st in clean:dark hatzot:dark yaar:light; do
   m=${st#*:}; st=${st%%:*}
   setp style=$st mode=$m
   key 11 2; key 20 0; key 20 0; key 20 1; key 23 2; key 20 0; key 20 0; key 21; look "51-$st-$m" button "פתיחה"; key 4 1; key 4 1; key 10 3; look "52-$st-$m" colors ""; done
+notes2
 step "launcher: the list of all apps, down to the app's icon (an old launcher crashed there)"
 $A shell am start -a android.intent.action.MAIN -c android.intent.category.HOME; sleep 4
 tapby OK; tapby Apps; tapby OK

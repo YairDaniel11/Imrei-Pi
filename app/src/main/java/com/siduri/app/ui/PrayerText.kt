@@ -42,12 +42,21 @@ class PrayerText(ctx: Context) : TextView(ctx) {
         c.save()
         c.translate(compoundPaddingLeft.toFloat(), extendedPaddingTop.toFloat())
         val clip = c.clipBounds
-        for (i in l.getLineForVertical(clip.top)..l.getLineForVertical(clip.bottom)) {
+        // a line more on each side: when they are close, the marks of one reach into the next
+        for (i in (l.getLineForVertical(clip.top) - 1).coerceAtLeast(0)..(l.getLineForVertical(clip.bottom) + 1).coerceAtMost(l.lineCount - 1)) {
             val w = lines[i] ?: line(l, s, i).also { lines[i] = it }
             val y = l.getLineBaseline(i).toFloat()
             for (k in w.x.indices) c.drawText(s, w.from[k], w.to[k], w.x[k], y, paint)
         }
         c.restore()
+    }
+
+    /** Lines closer than the letters need: room for the marks under the last one, which were cut. */
+    override fun onMeasure(w: Int, h: Int) {
+        super.onMeasure(w, h)
+        val l = layout ?: return
+        val need = l.getLineBaseline(l.lineCount - 1) + paint.fontMetricsInt.descent - l.height
+        if (need > 0) setMeasuredDimension(measuredWidth, measuredHeight + need)
     }
 
     private fun line(l: Layout, s: String, i: Int): Line {
@@ -84,7 +93,7 @@ class PrayerText(ctx: Context) : TextView(ctx) {
             val f = if (teamim) Fonts.teamim(tv.context, p.font) else Fonts.get(tv.context, p.font)
             val base = size.toFloat()
             val said = type != Item.HEADER && type != Item.INSTRUCTION && type != Item.NOTE
-            tv.setLineSpacing(0f, if (type == Item.INSTRUCTION || type == Item.NOTE) 1.15f else p.lineSpacing / 10f)
+            tv.setLineSpacing(0f, if (type == Item.INSTRUCTION || type == Item.NOTE) 1.15f else (p.lineSpacing / 10f).let { if (type == Item.HEADER) it.coerceAtLeast(1f) else it })
             tv.background = null
             tv.gravity = if (type == Item.HEADER) Gravity.CENTER else Gravity.START
             tv.justify = said && p.justify

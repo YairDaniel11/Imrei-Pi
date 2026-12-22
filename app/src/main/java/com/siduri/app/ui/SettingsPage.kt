@@ -14,19 +14,14 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
         fun add(v: android.view.View) = add(c, v)
 
         c.addView(ui.header("מראה"))
-        add(ui.row("גופן, צבעים ותצוגה מקדימה", "סגנון, גודל, ריווח, יישור וצבעים, עם קטע לדוגמה", null, "s:look") { act.push(LookPage(act)) })
-        add(ui.switchRow("הסתרת הפס העליון בגלילה", p.hideBar, "בתפילה: יורדים והוא נעלם, עולים והוא חוזר") { p.hideBar = it })
-        add(ui.switchRow("מספרים ליד הפריטים", p.showNumbers, "המקש שפותח כל פריט במסך הראשי") { p.showNumbers = it })
-        add(ui.switchRow("שורת מקשים בתחתית", p.showKeys, "מה כל מקש עושה במסך") { p.showKeys = it })
-        if (p.showKeys) add(ui.choiceRow("מקש התפריט במכשיר", MENU_SIDE, p.menuKeyLeft, "כדי שכל כיתוב בשורה יהיה מעל המקש שלו") { p.menuKeyLeft = it })
-        add(ui.switchRow("שורת \"מה מיוחד היום\"", p.specialLine, "יעלה ויבוא, הלל, אין תחנון…") { p.specialLine = it })
-
+        add(ui.row("גופן וצבעים", "גודל, ריווח, יישור וצבעי התפילה", null, "s:look") { act.push(LookPage(act)) })
+        add(ui.row("ערכת נושא", null, Themes.name(p.style), "s:theme") { act.push(ThemePage(act)) })
         add(ui.choiceRow("גוון הווידג'טים", com.siduri.app.WidgetLook.CHOICES, p.widgetLook, "במסך הבית, לכולם יחד") { p.widgetLook = it })
 
         c.addView(ui.header("תפילה"))
         add(ui.choiceRow("נוסח", NUSACHIM, p.nusach) { p.nusach = it })
         add(ui.choiceRow("שם ה׳", DivineName.CHOICES, p.divineName) { p.divineName = it })
-        add(ui.choiceRow("טעמי המקרא", Teamim.CHOICES, p.teamim, "מקובלים: קריאת שמע, תיקון חצות וקריאות. בעדות המזרח גם שאר הפסוקים, כמו בסידור") { p.teamim = it })
+        add(ui.choiceRow("טעמי המקרא", Teamim.CHOICES, p.teamim, subs = TEAMIM_SUBS) { p.teamim = it })
         add(ui.switchRow("תפילה במניין", p.withMinyan, "כבוי: בלי קדיש, קדושה וחזרת הש״ץ") { p.withMinyan = it })
         add(ui.switchRow("נוסח לאישה", p.female) { p.female = it })
         add(ui.choiceRow("פורים", PURIM, p.purimDate) { p.purimDate = it })
@@ -36,6 +31,8 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
             ui.input("שמות חולים", p.sickNames, "למשל: פלוני בן פלונית", multiline = true, help = "כל שם בשורה משלו. מחיקת הכול מורידה את התוספת מהתפילה.") { p.sickNames = it.trim(); true }
         })
         if (sick > 0) add(ui.switchRow("הצגת החולים בתפילה", p.sickOn) { p.sickOn = it })
+        add(ui.switchRow("שורת \"מה מיוחד היום\"", p.specialLine, "יעלה ויבוא, הלל, אין תחנון…") { p.specialLine = it })
+        add(ui.switchRow("הסתרת הפס העליון בגלילה", p.hideBar, "יורדים והוא נעלם, עולים והוא חוזר") { p.hideBar = it })
         add(ui.switchRow("המשך מהמקום שעצרתי", p.resume, "כבוי: כל תפילה נפתחת מההתחלה. פועל: איפה שהפסקת באותו יום") { p.resume = it })
         add(ui.switchRow("מסך דולק בזמן תפילה", p.keepScreenOn) { p.keepScreenOn = it })
 
@@ -51,16 +48,21 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
         add(ui.stepperRow("מהירות גלילה אוטומטית", p.scrollSpeed.toString(), "0 מתחיל ועוצר, ▲▼ משנים בזמן הגלילה", { p.scrollSpeed = p.scrollSpeed - 1 }, { p.scrollSpeed = p.scrollSpeed + 1 }))
         add(ui.switchRow("דפדוף בנגיעה", p.tapPaging, "נגיעה למעלה או למטה במסך מדפדפת") { p.tapPaging = it })
         add(ui.row("מקשי קיצור במסך הראשי", "מה כל מקש מ-1 עד 9 פותח", null, "s:keys") { act.push(KeysPage(act)) })
+        add(ui.switchRow("מספרים ליד הפריטים", p.showNumbers, "המקש שפותח כל פריט במסך הראשי") { p.showNumbers = it })
+        add(ui.switchRow("שורת מקשים בתחתית", p.showKeys, "מה כל מקש עושה במסך") { p.showKeys = it })
+        if (p.showKeys) add(ui.choiceRow("מקש התפריט במכשיר", MENU_SIDE, p.menuKeyLeft, "כדי שכל כיתוב בשורה יהיה מעל המקש שלו") { p.menuKeyLeft = it })
 
         c.addView(ui.header("זמנים ותזכורות"))
         add(ui.row("עיר", null, Place.from(p).name, "s:city") { ZmanimPage.chooseCity(act, ui) })
         add(ui.row("תזכורות לפני זמני היום", "בוחרים זמן ברשימת הזמנים", null, "s:zmanim") { act.go("page:zmanim") })
+        add(ui.choiceRow("צורת התזכורת לזמנים", Reminders.ALERTS, p.reminderAlert, subs = Reminders.ALERT_SUBS) { p.reminderAlert = it })
         add(ui.switchRow("תזכורת לספירת העומר", p.omerReminder, "בימי הספירה, בערב") {
             p.omerReminder = it
             if (it) ZmanimPage.askNotifications(act)
             Reminders.schedule(act)
         })
         if (p.omerReminder) add(ui.row("מתי", if (p.omerAt < 0) "אחרי צאת הכוכבים" else "ולא לפני צאת הכוכבים", omerLabel(), "ch:מתי") { omerTime() })
+        if (p.omerReminder) add(ui.choiceRow("צורת התזכורת לעומר", Reminders.ALERTS, p.omerAlert, subs = Reminders.ALERT_SUBS) { p.omerAlert = it })
 
         c.addView(ui.header("התפילות שלי"))
         add(ui.row("ניהול התפילות שלי", "צפייה, הוספה, עריכה, סדר ומחיקה", null, "s:mine") { act.push(MineEditPage(act)) })
@@ -86,6 +88,8 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
     }
 
     companion object {
+        /** The explanation of each of [Teamim.CHOICES], seen in the list that opens. */
+        val TEAMIM_SUBS = listOf("קריאת שמע, תיקון חצות וקריאות. בעדות המזרח גם שאר הפסוקים, כמו בסידור", null, null)
         val MENU_SIDE = listOf(true to "בצד שמאל", false to "בצד ימין")
         val PRAYER_MENU = listOf("sections" to "קטעים ישר", "menu" to "קטעים וגלילה אוטומטית")
         val NUSACHIM = listOf("sfard" to "ספרד", "ashkenaz" to "אשכנז", "edot_mizrach" to "עדות המזרח")

@@ -32,22 +32,24 @@ class ZmanimPage(act: MainActivity, private var date: LocalDate? = null) : Page(
         if (info.isNotEmpty()) c.addView(ui.note(info))
         val fmt = SimpleDateFormat("H:mm", Locale.US).apply { timeZone = place.timeZone }
         val now = System.currentTimeMillis()
-        var focus: View? = null
+        near = null
         val list = ZmanimCalc.zmanim(d, place)
         // the nearest time still ahead: bold, in red
         soon = if (today) list.filter { it.time.time > now }.minByOrNull { it.time.time }?.time?.time ?: 0L else 0L
         for (z in list) {
-            val near = z.time.time == soon
+            val next = z.time.time == soon
             val r = p.reminderFor(z.key.name)
             val sub = r?.let { if (it == 0) "תזכורת בזמן" else "תזכורת $it דקות לפני" }
-            val row = ui.row(z.key.label, sub, fmt.format(z.time), "z:${z.key}", if (near) ui.t.soon else null) { remind(z.key.name, z.key.label) }
-            if (near && focus == null) focus = row
+            val row = ui.row(z.key.label, sub, fmt.format(z.time), "z:${z.key}", if (next) ui.t.soon else null) { remind(z.key.name, z.key.label) }
+            if (next && near == null) near = "z:${z.key}"
             c.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = ui.dp(3) })
         }
         c.addView(ui.note("לחיצה על זמן מוסיפה תזכורת לפניו בכל יום. את העיר בוחרים בהגדרות."))
-        focus?.let { f -> f.post { f.requestFocus() } }
         return frame
     }
+
+    private var near: String? = null
+    override val startAt get() = near
 
     /** The time marked as the nearest, in milliseconds (0 on another day). */
     private var soon = 0L
@@ -71,8 +73,11 @@ class ZmanimPage(act: MainActivity, private var date: LocalDate? = null) : Page(
         // first in the list: any number of minutes
         val at = opts.indexOf(cur)
         val free = if (at < 0) "זמן אחר: $cur דקות לפני" else "הזנת זמן חופשית"
-        ui.choose("תזכורת: $label", listOf(free) + names, at + 1) { i ->
-            if (i == 0) ui.minutes("כמה דקות לפני?", cur ?: 0, 600) { set(it) } else set(opts[i - 1])
+        // last in the list: how it is heard, for all of them
+        val how = "רטט או צלצול: " + (Reminders.ALERTS.firstOrNull { it.first == p.reminderAlert } ?: Reminders.ALERTS[0]).second
+        ui.choose("תזכורת: $label", listOf(free) + names + how, at + 1, listOf<String?>(null) + names.map { null } + "לכל תזכורות הזמנים") { i ->
+            if (i > names.size) ui.choose("צורת התזכורת לזמנים", Reminders.ALERTS.map { it.second }, Reminders.ALERTS.indexOfFirst { it.first == p.reminderAlert }, Reminders.ALERT_SUBS) { k -> p.reminderAlert = Reminders.ALERTS[k].first }
+            else if (i == 0) ui.minutes("כמה דקות לפני?", cur ?: 0, 600) { set(it) } else set(opts[i - 1])
         }
     }
 
@@ -124,7 +129,7 @@ class CalendarPage(act: MainActivity) : Page(act) {
         val prev = ui.iconButton("›", "חודש קודם", "c:prev") { move(start.minusDays(1)) }
         val next = ui.iconButton("‹", "חודש הבא", "c:next") { move(start.plusDays(days)) }
         val (frame, c) = ui.page(title, null, { back() }, listOf(prev, next), Triple("זמנים", "▶ ◀ חודש", "חזרה"))
-        var focus: View? = null
+        here = null
         for (i in 0 until days) {
             val d = start.plusDays(i)
             val djc = ZmanimCalc.jewishCalendar(d, place.israel)
@@ -136,12 +141,14 @@ class CalendarPage(act: MainActivity) : Page(act) {
             val row = ui.row(label, parts.joinToString(" · ").ifEmpty { null }, "${d.dayOfMonth}.${d.monthValue}", "c:$i") {
                 act.push(ZmanimPage(act, d))
             }
-            if (d == today) { row.isSelected = true; focus = row }
+            if (d == today) { row.isSelected = true; here = "c:$i" }
             c.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = ui.dp(2) })
         }
-        focus?.let { v -> v.post { v.requestFocus() } }
         return frame
     }
+
+    private var here: String? = null
+    override val startAt get() = here
 
     private fun move(to: LocalDate) { anchor = to; act.rebuild(this) }
 
