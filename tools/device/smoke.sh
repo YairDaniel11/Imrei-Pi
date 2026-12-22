@@ -86,7 +86,7 @@ notes2() {
   $A shell date -s "$NOW" >/dev/null
   setp omerReminder=true; item page:settings 3; find "צורת התזכורת לעומר"; texts; tapby "רטט בלבד"; value omerAlert; item page:zmanim 3; key 20 1; key 23 2; texts | tail -14; key 4 1
   step "אודות, and the credits in their window"; item page:about 3; texts; see 86-about; key 20 1; key 23 2; texts | head -8; see 86-credits; key 20 1; key 20 1; key 20 1; key 20 1; see 86-credits-2; key 20 1; key 20 1; texts | tail -6; key 4 1
-  step "words that have no room, in every theme"; $A shell setprop log.tag.siduri.audit DEBUG; echo
+  step "words that have no room, in every theme"; $A shell setprop log.tag.siduri.audit DEBUG
   for st in clean night classic dyo yam zayit heres pehham hatzot yaar; do $A logcat -c; setp style=$st mode=light alert=true omerReminder=true showNumbers=true sickNames=x
     for pg in settings look theme keys about zmanim calendar tehillim more; do item page:$pg 1; done; key 4 1; see "88-home-$st"; item page:settings 1; find "נוסח" >/dev/null; key 4 1; $A logcat -d | tr -d '\r' | grep "\[siduri\] cut" | sed 's/^.*\[siduri\] //' | sort | uniq -c | head -40 > "$OUT/cut.txt"; echo "  $st: $(wc -l < "$OUT/cut.txt") cut, $($A logcat -d | grep -c 'siduri. audit') pages and windows looked at"; cat "$OUT/cut.txt"; done
   $A shell setprop log.tag.siduri.audit INFO; usual
