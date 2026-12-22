@@ -25,6 +25,7 @@ class ThemeTest {
             if (t.focusRing) need("focus ring", t.accent, t.surface, 4.5)
             need("nearest time", t.soon, t.surface, 4.5)
             need("keys bar", t.barText, t.barBg, 6.0)
+            need("headings in a prayer", t.readerAccent, t.readerBg, 4.5)
             need("prayer", t.readerText, t.readerBg, 13.0); need("instructions", t.readerInstr, t.readerBg, 5.5)
             if (t.dark && t.rows == "card") need("rows seen on the page", t.surface, t.bg, 1.3)
         }
