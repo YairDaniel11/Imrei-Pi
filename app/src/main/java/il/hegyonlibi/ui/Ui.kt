@@ -448,13 +448,20 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
     fun chooseMany(title: String, items: List<String>, chosen: Set<Int>, onDone: (Set<Int>) -> Boolean): Dialog {
         val state = chosen.toMutableSet()
         val list = vertical()
-        fun mark(i: Int) = (if (i in state) "☑ " else "☐ ") + items[i]
-        items.forEachIndexed { i, _ ->
+        items.forEachIndexed { i, name ->
             lateinit var r: LinearLayout
-            r = row(mark(i), key = "many:$i") {
+            lateinit var box: CheckBox
+            fun say() { r.contentDescription = name + if (i in state) ", נבחר" else ", לא נבחר" }
+            r = row(name, key = "many:$i") {
                 if (i in state) state.remove(i) else state.add(i)
-                ((r.getChildAt(0) as LinearLayout).getChildAt(0) as TextView).text = mark(i)
+                box.on = i in state
+                say()
             }
+            val tv = (r.getChildAt(0) as LinearLayout).getChildAt(0) as TextView
+            box = CheckBox(tv, i in state)
+            tv.setCompoundDrawablesRelative(box, null, null, null)
+            tv.compoundDrawablePadding = dp(8)
+            say()
             list.add(r, bottom = 3)
         }
         return dialog(title, list, "שמירה", { onDone(state) }).also { list.getChildAt(0)?.let { r -> r.post { r.requestFocus() } } }
@@ -603,4 +610,38 @@ class OneLine(ctx: Context) : TextView(ctx) {
         }
         super.onMeasure(w, h)
     }
+}
+
+/** The mark of a row that can be chosen with others, drawn in the color of its words (the signs ☑ and ☐ are not in the fonts of Android 4.4). */
+private class CheckBox(private val of: TextView, on: Boolean) : android.graphics.drawable.Drawable() {
+    var on = on
+        set(v) { field = v; invalidateSelf() }
+    private val size = (of.textSize * 1.05f).toInt()
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeCap = android.graphics.Paint.Cap.ROUND
+        strokeJoin = android.graphics.Paint.Join.ROUND
+    }
+
+    init { setBounds(0, 0, size, size) }
+
+    override fun draw(c: android.graphics.Canvas) {
+        val b = bounds
+        val s = b.width().toFloat()
+        val w = s / 11
+        paint.color = of.currentTextColor
+        paint.strokeWidth = w
+        c.drawRoundRect(android.graphics.RectF(b.left + w, b.top + w, b.right - w, b.bottom - w), s / 6, s / 6, paint)
+        if (!on) return
+        paint.strokeWidth = w * 1.7f
+        c.drawPath(android.graphics.Path().apply {
+            moveTo(b.left + s * 0.27f, b.top + s * 0.52f); lineTo(b.left + s * 0.44f, b.top + s * 0.69f); lineTo(b.left + s * 0.74f, b.top + s * 0.33f)
+        }, paint)
+    }
+
+    override fun getIntrinsicWidth() = size
+    override fun getIntrinsicHeight() = size
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(f: android.graphics.ColorFilter?) {}
+    @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }
