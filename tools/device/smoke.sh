@@ -92,6 +92,40 @@ notes2() {
     for pg in settings look theme keys about zmanim calendar tehillim more; do item page:$pg 1; done; key 4 1; see "88-home-$st"; item page:settings 1; find "נוסח" >/dev/null; key 4 1; $A logcat -d | tr -d '\r' | grep "\[siduri\] cut" | sed 's/^.*\[siduri\] //' | sort | uniq -c | head -40 > "$OUT/cut.txt"; echo "  $st: $(wc -l < "$OUT/cut.txt") cut, $($A logcat -d | grep -c 'siduri. audit') pages and windows looked at"; cat "$OUT/cut.txt"; done
   $A shell setprop log.tag.siduri.audit INFO; usual
 }
+# ---- the notes on 1.2 ----
+begins() { $A logcat -d | tr -d '\r' | grep -E "\[siduri\] (at|x?[a-z:_]* begins)" | tail -1 | sed 's/^.*\[siduri\]/   /'; }
+nights() { $A logcat -d | tr -d '\r' | grep "\[siduri\] night" | tail -1 | sed 's/^.*\[siduri\]/   /'; }
+backlight() { $A shell dumpsys power | tr -d '\r' | grep -m1 -i "mScreenBrightnessOverrideFromWindowManager\|screenBrightness=" | sed 's/^ */    /'; }
+alarm() { $A shell dumpsys alarm | tr -d '\r' | grep -A3 "com.siduri.app" | grep -m1 -o "when=[^ ]*"; }
+notes3() {
+  real
+  step "a page is turned by whole lines: down to the end and up again, in fonts, sizes and spacings"
+  for v in "font=david fontSize=22 lineSpacing=10" "font=david fontSize=34 lineSpacing=15" "font=rashi fontSize=16 lineSpacing=7" "font=ezra fontSize=27 lineSpacing=5" "font=frank fontSize=22 lineSpacing=20 hideBar=false" "font=david fontSize=24 lineSpacing=12 fullScreen=true" "font=keter fontSize=22 justify=true showKeys=false"; do
+    setp nusach=sfard teamim=usual $v; key 10 5; $A logcat -c; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do key 15 1; done; for i in 1 2 3 4 5 6 7 8 9 10; do key 9 1; done
+    $A logcat -d | tr -d '\r' > "$OUT/pages.txt"; echo "  $v:"; python3 tools/device/look.py pages "$OUT/pages.txt"; done
+  step "the same, quickly: five presses one after the other"; setp nusach=sfard; key 10 5; $A logcat -c; $A shell "input keyevent 15; input keyevent 15; input keyevent 15; input keyevent 15; input keyevent 15"; sleep 2; $A logcat -d | tr -d '\r' | grep "\[siduri\] \(page\|seen\)" | sed 's/^.*\[siduri\]/   /'
+  step "the arrows turn a page, 2 and 8 go a few lines"; setp nusach=sfard arrowsPage=true; key 10 5; soft; $A logcat -c; key 20 1; key 15 1; $A logcat -d | tr -d '\r' | grep "\[siduri\] \(page\|seen\|rolled\)" | sed 's/^.*\[siduri\]/   /'
+  step "a held page key comes to rest on a line"; kbd; $A logcat -c; hold 108 2; sleep 1; $A logcat -d | tr -d '\r' | grep "\[siduri\] \(page\|seen\|rolled\)" | sed 's/^.*\[siduri\]/   /'; see 91-held
+  step "the spaces between the blessings"
+  for n in sfard edot_mizrach; do setp nusach=$n teamim=usual withMinyan=false; key 9 5; for i in $(seq 1 9); do texts > "$OUT/t.txt"; grep -q "שפתי תפתח" "$OUT/t.txt" && break; key 11 1; done; see "92-amidah-$n-1"; for i in 2 3 4 5; do key 15 1; see "92-amidah-$n-$i"; done; done
+  step "night mode: always, in the settings, a window, and a prayer; 7 and 9"; setp style=clean mode=light night=on; nights; backlight; see 93-home; item page:settings 3; key 20 1; key 20 1; key 20 1; see 93-settings; key 23 2; texts; see 93-window; key 4 1; key 4 1
+  key 10 4; see 93-prayer; for k in 14 14 14 14 16; do key $k 1; nights; done; value nightLight; see 93-dark; key 10 1; $A logcat -d | grep -c "FATAL"; key 4 1
+  echo "  only in the prayer before sleep:"; setp style=clean mode=light night=shema; nights; item x:kriat_shema_al_hamita 4; nights; see 94-shema; key 16 1; nights; key 4 2; nights; backlight
+  echo "  strong, in a dark theme:"; setp style=night mode=dark night=on nightFilter=strong; key 10 4; nights; see 94-strong
+  echo "  off: 7 does nothing, 9 is the end as before"; setp nusach=sfard; key 10 4; key 14 1; begins; key 16 2; $A logcat -d | grep -c "\[siduri\] night true"; texts | tail -3; key 8 1; key 10 2; texts | tail -3
+  step "the whole screen"; setp nusach=sfard fullScreen=true; key 10 4; see 95-full; key 15 1; key 12 2; see 95-full-window; key 4 1; see 95-full-after; key 4 2; see 95-home
+  step "a prayer opens at a section: ברכת המזון without the זימון"; setp nusach=sfard; key 12 4; begins; key 4 1; item page:start 3; texts; tapby "ברכת המזון"; texts | head -9; key 10 3; texts | grep -A1 "ברכת המזון"; $A shell cat $PREFS | tr -d '\r' | grep -o 'name="start:[^/]*'
+  key 4 2; key 12 4; begins; key 8 2; texts | head -3; key 4 1; echo "  the assistant asks for a section of it:"; $A shell am start -a il.ozerishi.action.OPEN_ITEM --es id "'prayer=x:birkat_hamazon&section=הרחמן'" -n com.siduri.app/.MainActivity >/dev/null; sleep 4; begins
+  echo "  with 'go on where I stopped':"; RESUME=resume=true; setp nusach=sfard "start:x:birkat_hamazon=ברכת הזן|0"; key 12 4; begins; key 11 1; key 11 1; begins; key 4 2; key 12 4; begins; key 4 1; unset RESUME
+  step "a reminder only on Friday (from Wednesday 23 December 2026, 08:00)"; NOW=$($A shell date +%Y%m%d.%H%M%S | tr -d '\r'); $A shell date -s 20261223.130000 >/dev/null
+  setp nusach=sfard "reminders=SOF_SHMA_GRA:15"; $A shell am broadcast -a android.intent.action.TIME_SET -n com.siduri.app/.ReminderReceiver >/dev/null 2>&1; sleep 3; echo "  every day: $(alarm)"
+  item page:zmanim 3; tapby "סוף זמן ק״ש גר״א"; texts | tail -8; see 96-remind; tapby "באילו ימים: כל יום"; texts; see 96-days; for d in "יום ראשון" "יום שני" "יום שלישי" "יום רביעי" "יום חמישי" "שבת"; do tapby "☑ $d" >/dev/null; done; see 96-days-2; tapby "שמירה"; value reminderDays; texts | grep -A1 "ק״ש גר״א"; echo "  on Friday: $(alarm)"
+  $A shell date -s "$NOW" >/dev/null
+  step "words that have no room, in the new rows"; $A shell setprop log.tag.siduri.audit DEBUG; $A logcat -c; setp style=clean mode=light night=dark reminders=SOF_SHMA_GRA:15 reminderDays=SOF_SHMA_GRA:6 alert=true omerReminder=true; for pg in settings start zmanim about; do item page:$pg 2; done; $A logcat -d | tr -d '\r' | grep "\[siduri\] \(cut\|audit\)" | sed 's/^.*\[siduri\]/   /'; $A shell setprop log.tag.siduri.audit INFO
+  item page:settings 3; see 97-settings; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do $A shell input keyevent 20; done; sleep 1; see 97-settings-2
+  step "how long a prayer takes to open"; for s in 8 9 10; do setp nusach=sfard; key $s 5; $A logcat -d | tr -d '\r' | grep "\[siduri\] opened" | tail -1 | sed 's/^.*\[siduri\]/   /'; done
+  usual
+}
 crashes() { echo "== crashes: $($A logcat -d | grep -c 'FATAL EXCEPTION')"; $A logcat -d -v time | grep -A20 "FATAL EXCEPTION" | head -80; }
 soft() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; $A shell cat /data/local/tmp/u.xml | tr -d '\r' > "$OUT/u.xml"
   python3 -W ignore tools/device/look.py softkeys "$OUT/u.xml"; }
@@ -117,7 +151,7 @@ T0=$(date +%s)
 $A root >/dev/null 2>&1; sleep 3; $A wait-for-device
 $A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 8; $A shell am force-stop com.siduri.app
 if [ "${SMOKE:-full}" = short ]; then
-  notes2; setp; key 8 4; key 15 2; texts | head -5; key 4 2; crashes; $A logcat -d -v time > "$OUT/logcat.txt"; echo "== elapsed $(( $(date +%s) - T0 ))s"; exit 0
+  notes3; setp; key 8 4; key 15 2; texts | head -5; key 4 2; crashes; $A logcat -d -v time > "$OUT/logcat.txt"; echo "== elapsed $(( $(date +%s) - T0 ))s"; exit 0
 fi
 step "the beginning of ערבית: five times as installed, then left at a later section and opened again"
 RESUME=""; for i in 1 2 3 4 5; do setp nusach=sfard; key 10 4; at 1; texts | head -4; $A shell am force-stop com.siduri.app; done
@@ -251,6 +285,7 @@ for st in clean:dark hatzot:dark yaar:light; do
   setp style=$st mode=$m
   key 11 2; key 20 0; key 20 0; key 20 1; key 23 2; key 20 0; key 20 0; key 21; look "51-$st-$m" button "פתיחה"; key 4 1; key 4 1; key 10 3; look "52-$st-$m" colors ""; done
 notes2
+notes3
 step "launcher: the list of all apps, down to the app's icon (an old launcher crashed there)"
 $A shell am start -a android.intent.action.MAIN -c android.intent.category.HOME; sleep 4
 tapby OK; tapby Apps; tapby OK

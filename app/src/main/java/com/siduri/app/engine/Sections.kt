@@ -11,6 +11,14 @@ object Sections {
         return Rendered(r.items, listOf(0) + r.nav, START)
     }
 
+    /** The place of the section [name] in [labels], the one after [nth] others of that name (or the first of them), or -1. */
+    fun find(labels: List<String>, name: String, nth: Int): Int {
+        fun key(s: String) = Text.plain(s).replace(" ", "")
+        val want = key(name)
+        val all = labels.indices.filter { key(labels[it]) == want }
+        return all.getOrNull(nth) ?: all.firstOrNull() ?: -1
+    }
+
     /** The section that item [first] is in, or -1. */
     fun current(nav: List<Int>, first: Int): Int = nav.indexOfLast { it <= first }
 

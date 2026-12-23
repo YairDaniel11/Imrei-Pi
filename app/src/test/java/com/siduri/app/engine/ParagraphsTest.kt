@@ -16,24 +16,17 @@ class ParagraphsTest {
         l.add(Item.PRAYER, "א\nב\n \n\nג.")
         l.add(Item.PRAYER, "ד")
         assertEquals(listOf(listOf("א", "ב"), listOf("ג."), listOf("ד")), l.items.map { it.lines })
-        assertEquals(listOf(Item.NO_GAP, Item.PARAGRAPH, Item.SMALL_GAP), l.items.map { it.gap })
+        assertEquals(listOf(Item.NO_GAP, Item.PARAGRAPH, Item.NO_GAP), l.items.map { it.gap })
         assertEquals(listOf(false, true, false), l.items.map { it.cont })
-    }
-
-    @Test fun aSentenceIsNotParted() {
-        val l = ItemList()
-        l.add(Item.PRAYER, "מחיה מתים אתה רב להושיע,")
-        l.add(Item.SPECIAL, "מוריד הטל")
-        l.add(Item.PRAYER, "מכלכל חיים בחסד")
-        assertTrue(l.items.all { it.gap == Item.NO_GAP })
     }
 
     /** What the user's tester saw: הודו went straight on from ברוך שאמר. */
     @Test fun hoduIsApartFromBaruchSheamar() {
         assumeTrue(data.exists())
         for (n in listOf("ashkenaz")) {
-            val l = ItemList()
-            lib.segs("weekday/$n/shacharit")!!.filter { it.kind == 't' }.forEach { l.add(Item.PRAYER, it.text) }
+            val raw = ItemList()
+            lib.segs("weekday/$n/shacharit")!!.filter { it.kind == 't' }.forEach { raw.add(Item.PRAYER, it.text) }
+            val l = Passages.arrange(raw.rendered(), true)
             val i = l.items.indexOfFirst { Text.plain(it.text).startsWith("הודו ליהוה קראו בשמו") }
             assertTrue(n, i > 0 && l.items[i].gap == Item.PARAGRAPH && Text.plain(l.items[i - 1].text).startsWith("ברוך שאמר"))
             val j = l.items.indexOfFirst { Text.plain(it.text).startsWith("אתה הוא יהוה לבדך אתה עשית") }

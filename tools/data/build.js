@@ -2,7 +2,7 @@
 //   out/texts/<kind>/<nusach>/<id>.txt  prayer texts, one segment a line (see Corpus.kt)
 //   out/verses.txt                       the verses in them, with te'amim (see Teamim.kt)
 //   out/omer.json                        the Omer corpus (templates, used by Assembler.kt)
-//   out/extras.txt                       the list of extra prayers (id, title, category, nusachim)
+//   out/extras.txt                       the list of extra prayers (id, title, category, nusachim, those of them with sections)
 //   out/flags.bin                        the day flags of every date in range (Calendar.kt)
 //   golden/                              what the plugin itself shows for sample days,
 //                                        compared with the app's engine in the unit tests
@@ -125,8 +125,10 @@ for (const [k, v] of Object.entries(chunks)) {
 }
 fs.writeFileSync(path.join(OUT, 'verses.txt'), VERSES.verses.map(v => v.text).join('\n') + '\n');
 const items = ctx.SIDURON_CATALOG.extras.items;
+// more than one section: a heading after the beginning
+const parted = k => (chunks[k] || []).some((s, i) => i > 0 && s.kind === 'header');
 fs.writeFileSync(path.join(OUT, 'extras.txt'),
-  items.map(it => [it.id, it.title, it.category, it.nusachim.join(',')].join('\t')).join('\n') + '\n');
+  items.map(it => [it.id, it.title, it.category, it.nusachim.join(','), it.nusachim.filter(n => parted('extras/' + it.id + '/' + n)).join(',')].join('\t')).join('\n') + '\n');
 
 // ---------- flags ----------
 // Every date from START for DAYS days, in Israel and abroad, with a man's profile, with a

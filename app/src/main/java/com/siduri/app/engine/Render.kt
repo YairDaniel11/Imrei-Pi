@@ -4,7 +4,7 @@ package com.siduri.app.engine
  * One element of a prayer as shown: a section header, an instruction, a special insert,
  * prayer text, or the note on what is said only with a minyan.
  * [lines]: the text's lines, trimmed, empty ones left out; may hold <b>…</b>.
- * [gap]: the space before it, [NO_GAP], [SMALL_GAP] or [PARAGRAPH].
+ * [gap]: the space before it, [NO_GAP] or [PARAGRAPH]: only what the source parts, until [Passages] sets it.
  * [cont]: it goes on the segment of the item before it (an empty line in the source parts them).
  */
 class Item(
@@ -24,12 +24,10 @@ class Item(
         const val PRAYER = 'P'
         const val NOTE = 'N'
 
-        /** The text goes on: the same sentence, or a line of the same passage. */
+        /** The text goes on. */
         const val NO_GAP = 0
-        /** A new segment after the end of a sentence. */
-        const val SMALL_GAP = 1
-        /** Another passage: an empty line in the source, or a long segment after a long one. */
-        const val PARAGRAPH = 2
+        /** Another passage: the same space everywhere. */
+        const val PARAGRAPH = 1
     }
 }
 
@@ -45,27 +43,10 @@ internal class ItemList(size: Int = 64) {
     fun add(type: Char, text: String) {
         val ps = Text.paragraphs(text)
         if (ps.isEmpty()) { items.add(Item(type, emptyList())); return }
-        for ((i, p) in ps.withIndex()) items.add(Item(type, p, if (i > 0) Item.PARAGRAPH else gapBefore(type, ps), i > 0))
+        for ((i, p) in ps.withIndex()) items.add(Item(type, p, if (i > 0) Item.PARAGRAPH else Item.NO_GAP, i > 0))
     }
-
-    private fun gapBefore(type: Char, ps: List<List<String>>): Int {
-        val prev = items.lastOrNull() ?: return Item.NO_GAP
-        val said = { t: Char -> t == Item.PRAYER || t == Item.SPECIAL }
-        if (!said(type) || !said(prev.type)) return Item.NO_GAP
-        val end = prev.lines.lastOrNull()?.replace(TAG, "")?.trim()?.lastOrNull() ?: return Item.NO_GAP
-        if (end != '.' && end != ':' && end != '׃') return Item.NO_GAP
-        return if (letters(prev.lines) >= LONG && letters(ps[0]) >= LONG) Item.PARAGRAPH else Item.SMALL_GAP
-    }
-
-    private fun letters(lines: List<String>) = lines.sumOf { l -> l.count { it in 'א'..'ת' } }
 
     fun rendered() = Rendered(items, nav)
-
-    private companion object {
-        /** Letters in a passage of a few lines on a small screen. */
-        const val LONG = 90
-        val TAG = Regex("<[^>]*>")
-    }
 }
 
 /**

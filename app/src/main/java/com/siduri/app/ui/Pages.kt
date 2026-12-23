@@ -127,6 +127,36 @@ class MineEditPage(act: MainActivity) : ListPage(act, "ניהול התפילות
     }
 }
 
+/** The section that each prayer opens at. Its sections are those of today. */
+class StartPage(act: MainActivity) : ListPage(act, "מאיפה נפתחת כל תפילה") {
+    override fun fill(c: LinearLayout) {
+        c.addView(ui.note("כל תפילה נפתחת מההתחלה, אלא אם בחרת כאן קטע. ביום שהקטע לא נאמר, היא נפתחת מההתחלה. המקש 1 חוזר תמיד לתחילת התפילה."))
+        val extras = com.siduri.app.Siddur.extras
+        val ids = com.siduri.app.Siddur.SERVICE_NAMES.keys + extras.items.filter { extras.nusachFor(it, p.nusach) in it.parted }.map { "x:" + it.id } +
+            Mine.all(act).filter { e -> Catalog.mineRendered(e.text).nav.any { it > 0 } }.map { "mine:" + it.id }
+        for (id in ids) add(c, ui.row(Catalog.titleOf(act, id), null, p.startOf(id)?.first?.let { bare(it) } ?: "ההתחלה", "start:$id") { pick(id) })
+    }
+
+    /** A name as it is in a list: without vowels it is easier to read small. */
+    private fun bare(s: String) = s.replace(Regex("<[^>]*>|[\u0591-\u05C7]"), "").trim()
+
+    private fun pick(id: String) {
+        kotlin.concurrent.thread(name = "sections") {
+            val o = runCatching { Catalog.open(act, p, act.day(), id) }.getOrNull()
+            act.runOnUiThread {
+                if (act.top() !== this || act.isFinishing) return@runOnUiThread
+                // the first section is the beginning itself
+                val names = o?.rendered?.sections.orEmpty()
+                if (names.size < 2) { ui.toast("אין בה קטעים היום"); return@runOnUiThread }
+                val now = p.startOf(id)?.let { (n, nth) -> com.siduri.app.engine.Sections.find(names, n, nth) }?.coerceAtLeast(0) ?: 0
+                ui.choose(Catalog.titleOf(act, id), listOf("ההתחלה") + names.drop(1).map { bare(it) }, now, numbered = true) { i ->
+                    if (i == 0) p.setStart(id, null) else p.setStart(id, names[i], names.take(i).count { bare(it) == bare(names[i]) })
+                }
+            }
+        }
+    }
+}
+
 /** Choose what keys 1–9 open on the home page. */
 class KeysPage(act: MainActivity) : ListPage(act, "מקשי קיצור") {
     override val sub get() = "מה כל מקש פותח במסך הראשי. 0 פותח תמיד את התפילה של עכשיו."
@@ -170,7 +200,7 @@ class AboutPage(act: MainActivity) : ListPage(act, "אודות") {
         add(c, ui.row("קרדיטים", "מקורות התפילות, הזמנים והגופנים", "›", "about:credits") { credits() })
 
         c.addView(ui.header("המקשים בתפילה"))
-        for ((key, what) in KEYS) {
+        for ((key, what) in keys(p.arrowsPage)) {
             val r = ui.horizontal().apply { setPadding(ui.dp(ui.padH), ui.dp(3), ui.dp(ui.padH), ui.dp(3)) }
             r.addView(ui.text(key, ui.subSp + 0.5f, t.text, bold = true, lines = 1).apply {
                 gravity = Gravity.CENTER
@@ -205,15 +235,16 @@ class AboutPage(act: MainActivity) : ListPage(act, "אודות") {
     }
 
     private companion object {
-        val KEYS = listOf(
-            "▲ ▼" to "גלילה. לחיצה ארוכה ממשיכה לגלול",
-            "2 / 8" to "דף למעלה, דף למטה",
+        fun keys(arrowsPage: Boolean) = listOf(
+            (if (arrowsPage) "2 / 8" else "▲ ▼") to "גלילה. לחיצה ארוכה ממשיכה לגלול",
+            (if (arrowsPage) "▲ ▼" else "2 / 8") to "דף למעלה, דף למטה",
             "◀ או 4" to "הקטע הבא",
             "▶ או 6" to "הקטע הקודם",
             "5" to "רשימת הקטעים, גם במקש התפריט. בתוכה מספר פותח את הקטע שלו",
             "# *" to "הגדלה והקטנה של האותיות",
             "0" to "גלילה אוטומטית",
-            "1" to "לתחילת התפילה",
+            "1 / 3" to "לתחילת התפילה, לסוף התפילה",
+            "7 / 9" to "פחות אור, יותר אור (במצב לילה)",
         )
 
         /** The same as in README.md, in short. */

@@ -18,6 +18,12 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
         add(ui.row("ערכת נושא", null, Themes.name(p.style), "s:theme") { act.push(ThemePage(act)) })
         add(ui.choiceRow("גוון הווידג'טים", com.siduri.app.WidgetLook.CHOICES, p.widgetLook, "במסך הבית, לכולם יחד") { p.widgetLook = it })
 
+        add(ui.choiceRow("מצב לילה", Night.WHEN, p.night, "מסנן אור כחול ומסך כהה יותר") { p.night = it })
+        if (p.night != "off") {
+            add(ui.choiceRow("מסנן אור כחול", Night.FILTERS, p.nightFilter) { p.nightFilter = it })
+            add(ui.stepperRow("בהירות במצב לילה", p.nightLight.toString(), "בתוך התפילה: 7 מחשיך, 9 מאיר", { p.nightLight = p.nightLight - 1 }, { p.nightLight = p.nightLight + 1 }))
+        }
+
         c.addView(ui.header("תפילה"))
         add(ui.choiceRow("נוסח", NUSACHIM, p.nusach) { p.nusach = it })
         add(ui.choiceRow("שם ה׳", DivineName.CHOICES, p.divineName) { p.divineName = it })
@@ -32,6 +38,8 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
         })
         if (sick > 0) add(ui.switchRow("הצגת החולים בתפילה", p.sickOn) { p.sickOn = it })
         add(ui.switchRow("שורת \"מה מיוחד היום\"", p.specialLine, "יעלה ויבוא, הלל, אין תחנון…") { p.specialLine = it })
+        add(ui.row("מאיפה נפתחת כל תפילה", "למשל: ברכת המזון בלי הזימון", null, "s:start") { act.push(StartPage(act)) })
+        add(ui.switchRow("מסך מלא בתפילה", p.fullScreen, if (Device.touch(act)) "בלי הפסים של המכשיר. הכותרת חוזרת כשגוללים למעלה" else "בלי שורת השעון, בלי כותרת ובלי שורת המקשים") { p.fullScreen = it })
         add(ui.switchRow("הסתרת הפס העליון בגלילה", p.hideBar, "יורדים והוא נעלם, עולים והוא חוזר") { p.hideBar = it })
         add(ui.switchRow("המשך מהמקום שעצרתי", p.resume, "כבוי: כל תפילה נפתחת מההתחלה. פועל: איפה שהפסקת באותו יום") { p.resume = it })
         add(ui.switchRow("מסך דולק בזמן תפילה", p.keepScreenOn) { p.keepScreenOn = it })
@@ -44,6 +52,7 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
 
         c.addView(ui.header("מקשים ומגע"))
         if (Device.touch(act)) add(ui.choiceRow("תפריט בתוך התפילה", PRAYER_MENU, Device.prayerMenu(act, p)) { p.prayerMenu = it })
+        add(ui.choiceRow("חיצים ▲▼ בתפילה", ARROWS, p.arrowsPage, subs = ARROWS_SUBS) { p.arrowsPage = it })
         add(ui.choiceRow("מקשי עוצמת הקול", VOLUME, if (p.volumeKeys == "scroll") "speed" else p.volumeKeys) { p.volumeKeys = it })
         add(ui.stepperRow("מהירות גלילה אוטומטית", p.scrollSpeed.toString(), "0 מתחיל ועוצר, ▲▼ משנים בזמן הגלילה", { p.scrollSpeed = p.scrollSpeed - 1 }, { p.scrollSpeed = p.scrollSpeed + 1 }))
         add(ui.switchRow("דפדוף בנגיעה", p.tapPaging, "נגיעה למעלה או למטה במסך מדפדפת") { p.tapPaging = it })
@@ -94,6 +103,8 @@ class SettingsPage(act: MainActivity) : ListPage(act, "הגדרות") {
         val PRAYER_MENU = listOf("sections" to "קטעים ישר", "menu" to "קטעים וגלילה אוטומטית")
         val NUSACHIM = listOf("sfard" to "ספרד", "ashkenaz" to "אשכנז", "edot_mizrach" to "עדות המזרח")
         val PURIM = listOf("fourteenth" to "י״ד אדר (רוב המקומות)", "fifteenth" to "ט״ו אדר (ירושלים)", "both" to "י״ד וט״ו (ספק מוקפות)")
+        val ARROWS = listOf(false to "כמה שורות", true to "דף שלם")
+        val ARROWS_SUBS = listOf("המקשים 2 ו-8 הופכים דף", "המקשים 2 ו-8 גוללים כמה שורות")
         val VOLUME = listOf("page" to "דפדוף", "speed" to "גלילה אוטומטית ומהירותה", "off" to "עוצמת קול רגילה")
         val OMER_AFTER = listOf(0 to "בצאת הכוכבים", 15 to "רבע שעה אחרי", 30 to "חצי שעה אחרי", 60 to "שעה אחרי", 120 to "שעתיים אחרי")
     }

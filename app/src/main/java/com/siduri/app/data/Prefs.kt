@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
+import com.siduri.app.zmanim.ReminderDays
 
 /** The user's settings, kept in SharedPreferences. Listeners hear about every change on the main thread. */
 class Prefs private constructor(ctx: Context) {
@@ -38,6 +39,14 @@ class Prefs private constructor(ctx: Context) {
     var menuKeyLeft: Boolean get() = bool("menuKeyLeft", true); set(v) = setBool("menuKeyLeft", v)
     /** The top bar of a prayer goes away while scrolling down, and comes back on scrolling up. */
     var hideBar: Boolean get() = bool("hideBar", true); set(v) = setBool("hideBar", v)
+    /** A prayer on the whole screen: without the bars of the phone and of the app. */
+    var fullScreen: Boolean get() = bool("fullScreen", false); set(v) = setBool("fullScreen", v)
+    /** Night mode (ui/Night.kt): off | shema | dark | on; its filter: none | warm | strong; and its light, 1 to 10. */
+    var night: String get() = str("night", "off"); set(v) = setStr("night", v)
+    var nightFilter: String get() = str("nightFilter", "warm"); set(v) = setStr("nightFilter", v)
+    var nightLight: Int get() = int("nightLight", 4); set(v) = setInt("nightLight", v.coerceIn(1, 10))
+    /** From the keys in a prayer: kept without telling the listeners. */
+    fun saveNightLight(v: Int) { p.edit().putInt("nightLight", v.coerceIn(1, 10)).apply() }
     /** Lines that reach both sides. */
     var justify: Boolean get() = bool("justify", false); set(v) = setBool("justify", v)
     /** Colors (ui/PrayerText.kt) of instructions and headings, and of additions; "" = the theme's. */
@@ -69,6 +78,8 @@ class Prefs private constructor(ctx: Context) {
     var gpsTz: String get() = str("gpsTz", "Asia/Jerusalem"); set(v) = setStr("gpsTz", v)
 
     // ---- keys ----
+    /** ▲▼ in a prayer turn a page, and 2 and 8 a few lines (false: the other way round). */
+    var arrowsPage: Boolean get() = bool("arrowsPage", false); set(v) = setBool("arrowsPage", v)
     /** What the volume keys do in a prayer: page | scroll | off. */
     var volumeKeys: String get() = str("volumeKeys", "page"); set(v) = setStr("volumeKeys", v)
     /** Touch: tapping the top or bottom of the prayer turns a page. */
@@ -88,6 +99,13 @@ class Prefs private constructor(ctx: Context) {
     /** Open each prayer where it was left (within the same day), not at its beginning. */
     var resume: Boolean get() = bool("resume", false); set(v) = setBool("resume", v)
 
+    /** The section that the prayer [id] opens at: its name, and which one of that name (0 = the first); null = the beginning. */
+    fun startOf(id: String): Pair<String, Int>? =
+        p.getString("start:$id", null)?.let { it.substringBeforeLast('|') to (it.substringAfterLast('|').toIntOrNull() ?: 0) }
+    fun setStart(id: String, name: String?, nth: Int = 0) {
+        p.edit().apply { if (name == null) remove("start:$id") else putString("start:$id", "$name|$nth") }.apply(); changed()
+    }
+
     /** What keys 1–9 open on the home page: "1=shacharit,2=mincha,…". */
     var homeKeys: String get() = str("homeKeys", DEFAULT_KEYS); set(v) = setStr("homeKeys", v)
     fun homeKey(digit: Int): String? = homeKeys.split(',').firstOrNull { it.startsWith("$digit=") }?.substringAfter('=')?.takeIf { it.isNotEmpty() }
@@ -104,8 +122,11 @@ class Prefs private constructor(ctx: Context) {
     fun setReminder(key: String, minutes: Int?) {
         val m = reminders.split(',').filter { it.contains(':') && !it.startsWith("$key:") }.toMutableList()
         if (minutes != null) m += "$key:$minutes"
+        else reminderDays = ReminderDays.with(reminderDays, key, ReminderDays.ALL)
         reminders = m.joinToString(",")
     }
+    /** The days of the week of each reminder (zmanim/ReminderDays.kt); "" = all of them every day. */
+    var reminderDays: String get() = str("reminderDays", ""); set(v) = setStr("reminderDays", v)
     /** How a reminder is heard: both | vibrate | sound (Reminders.kt), of the zmanim and of the Omer. */
     var reminderAlert: String get() = str("reminderAlert", "both"); set(v) = setStr("reminderAlert", v)
     var omerAlert: String get() = str("omerAlert", "both"); set(v) = setStr("omerAlert", v)

@@ -27,6 +27,7 @@ import com.siduri.app.engine.Glide
 import com.siduri.app.engine.Item
 import com.siduri.app.engine.Sections
 import com.siduri.app.engine.Teamim
+import com.siduri.app.engine.Turn
 import com.siduri.app.prayer.AlertClock
 import kotlin.concurrent.thread
 
@@ -34,11 +35,12 @@ import kotlin.concurrent.thread
  * A prayer. The text is a list of short items, so only what is on the screen is laid out,
  * which keeps even שחרית of a Yom Tov quick on a slow phone.
  *
- * Keys: ▲▼ scroll, 2/8 a page, 4/6 (◀▶) the previous or next section, 5 or OK the list of
- * sections, * and # the size of the letters, 0 automatic scrolling, 1 the beginning,
+ * Keys: ▲▼ scroll, 2/8 a page (or the other way round, by the settings), 4/6 (◀▶) the previous or next section, 5 or OK the list of
+ * sections, * and # the size of the letters, 0 automatic scrolling, 1 the beginning, 3 and 9 the end,
+ * 7 and 9 the light in night mode (then only 3 is the end),
  * menu: the sections too (on a touch screen, by the settings, with auto scroll). Back leaves the prayer.
  */
-class ReaderPage(act: MainActivity, private val id: String, private val section: String?) : Page(act) {
+class ReaderPage(act: MainActivity, val id: String, private val section: String?) : Page(act) {
     override val inPlace get() = false
     private var opened: Catalog.Opened? = null
     private var error: String? = null
@@ -52,6 +54,9 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     /** Height of the top bar, without the line of progress under it. */
     private var barH = 0
     private var barShown = true
+    /** The whole screen for the text: no title and no line of keys (with touch the title comes back on scrolling up, its button is the menu). */
+    private val bare get() = p.fullScreen && !Device.touch(act)
+    private val hides get() = p.hideBar || p.fullScreen
     /** Until when a movement is not the user's scrolling (a jump, another size). */
     private var still = 0L
     private var seen = 0 to 0
@@ -105,8 +110,9 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         progress = ProgressLine(act, t.line, t.readerAccent)
         topBox.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(3)))
         topBox.measure(View.MeasureSpec.makeMeasureSpec(act.resources.displayMetrics.widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
-        barH = topBox.measuredHeight - ui.dp(3)
+        barH = if (bare) 0 else topBox.measuredHeight - ui.dp(3)
         barShown = true
+        if (bare) topBox.visibility = View.GONE
 
         list = ListView(act).apply {
             divider = null
@@ -122,7 +128,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             tag = "reader"
             // room after the end, so the last sections can also come to the top of the screen
-            setPadding(ui.dp(12), barH + ui.dp(3) + ui.dp(4), ui.dp(12), (act.resources.displayMetrics.heightPixels * 0.55f).toInt())
+            setPadding(ui.dp(12), edge(true) + ui.dp(4), ui.dp(12), (act.resources.displayMetrics.heightPixels * 0.55f).toInt())
             clipToPadding = false
         }
         list.setOnScrollListener(object : AbsListView.OnScrollListener {
@@ -134,8 +140,8 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
             addView(list, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(topBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        keysBar = ui.softkeys("קטעים", "דף: 2/8 · גלילה: 0", "חזרה")
-        if (ui.showKeys) frame.addView(keysBar)
+        keysBar = ui.softkeys("קטעים", (if (p.arrowsPage) "דף: ▲▼" else "דף: 2/8") + " · גלילה: 0", "חזרה")
+        if (ui.showKeys && !p.fullScreen) frame.addView(keysBar)
 
         val o = opened
         when {
@@ -201,13 +207,14 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         if (!restored) {
             restored = true
             val target = section?.let { s -> com.siduri.app.prayer.OpenRequest.matchLabel(s, o.rendered.sections) }?.takeIf { it >= 0 }
+            // the book of תהילים goes on from where it was; a prayer only if the settings ask for it
+            val left = if (target == null && (p.resume || id == com.siduri.app.prayer.Tehillim.ID_ALL)) p.position(key())
+                ?.takeIf { (it.third == dayKey || id == com.siduri.app.prayer.Tehillim.ID_ALL || id.startsWith("mine:")) && it.first < o.rendered.items.size } else null
             when {
                 target != null -> toItem(o.rendered.nav[target])
-                // the book of תהילים goes on from where it was; a prayer only if the settings ask for it
-                p.resume || id == com.siduri.app.prayer.Tehillim.ID_ALL -> p.position(key())
-                    ?.takeIf { it.third == dayKey || id == com.siduri.app.prayer.Tehillim.ID_ALL || id.startsWith("mine:") }?.let {
-                        if (it.first < o.rendered.items.size) jump(pos(it.first), it.second)
-                    }
+                left != null -> jump(pos(left.first), left.second)
+                // the section chosen in the settings; on a day without it, the beginning
+                else -> p.startOf(id)?.let { (name, nth) -> Sections.find(o.rendered.sections, name, nth) }?.takeIf { it > 0 }?.let { toItem(o.rendered.nav[it]) }
             }
         }
         list.post { android.util.Log.i("siduri", "[siduri] $id begins at ${topPos()}, section ${sectionView.text}, resume=${p.resume}") }
@@ -255,6 +262,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     private fun key() = "$id:${p.nusach}"
 
     private fun onScrolled() {
+        if (measuring) return
         val o = opened ?: return
         val first = itemAt(topPos().first)
         val nav = o.rendered.nav
@@ -269,7 +277,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
 
     /** Scrolling down hides the top bar, scrolling up or the beginning brings it back. */
     private fun follow() {
-        if (!p.hideBar) return
+        if (!hides || bare || measuring) return
         val first = list.firstVisiblePosition
         val top = list.getChildAt(0)?.top ?: return
         val (f, t) = seen
@@ -311,8 +319,14 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
             val te = accents[i] ?: Teamim.has(text).also { h -> accents[i] = h }
             PrayerText.style(tv, ui, p, it.type, te, size)
             // a space before another passage, so that two of them do not read as one
-            val gap = when (it.gap) { Item.PARAGRAPH -> 0.75f; Item.SMALL_GAP -> 0.2f; else -> 0f }
-            if (gap > 0f) tv.setPadding(tv.paddingLeft, tv.paddingTop + (gap * tv.textSize).toInt(), tv.paddingRight, tv.paddingBottom)
+            val gap = if (it.gap == Item.PARAGRAPH) 0.6f else 0f
+            if (gap > 0f) {
+                val px = (gap * tv.textSize).toInt()
+                val (l, t, r, b) = intArrayOf(tv.paddingLeft, tv.paddingTop, tv.paddingRight, tv.paddingBottom)
+                // the box of an addition begins after the space
+                tv.background?.let { box -> tv.background = android.graphics.drawable.InsetDrawable(box, 0, px, 0, 0) }
+                tv.setPadding(l, t + px, r, b)
+            } else if (it.cont && it.type == Item.PRAYER) tv.setPadding(tv.paddingLeft, 0, tv.paddingRight, tv.paddingBottom)
             tv.text = text
             return tv
         }
@@ -322,9 +336,107 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
 
     /** What is seen of the text: without the bar, if it is shown (the room after the end is text too). */
     private fun viewH() = (list.height - ui.dp(7) - (if (barShown) barH else 0)).coerceAtLeast(ui.dp(100))
-    /** A page, or a quarter of what is seen; the text goes on as long as the key is held. */
-    private fun page(dir: Int) { glide.press(dir, viewH() - ui.dp(36), viewH() * 2); roll() }
-    private fun step(dir: Int) { glide.press(dir, viewH() / 4, viewH() * 9 / 10); roll() }
+    /** Where the text begins to be seen: under the bar, if it is shown, and the line of progress. */
+    private fun edge(bar: Boolean) = if (bare) 0 else (if (bar) barH else 0) + ui.dp(3)
+
+    /** A few lines: a quarter of what is seen. The text goes on as long as the key is held. */
+    private fun step(dir: Int) { paging = false; glide.press(dir, viewH() / 4, viewH() * 9 / 10); roll() }
+
+    /** A page, by the lines that are on the screen ([Turn]): what was cut at the bottom is the first line of the next one. */
+    private fun page(dir: Int) {
+        if (list.childCount == 0) return
+        // a second press before the first page has come to its place: from that place on
+        glide.ahead.let { left -> if (left != 0) { glide.stop(); shift(left) } }
+        still = 0
+        val now = edge(barShown)
+        // going down the bar is not there, and going up it is: the page is measured for that
+        val then = edge(!hides || dir < 0)
+        val px = if (dir > 0) {
+            val (tops, bottoms) = lines()
+            val more = list.lastVisiblePosition < list.count - 1
+            Turn.down(tops, bottoms, now, then, list.height, if (more) list.getChildAt(list.childCount - 1).bottom else null)
+        } else up(now, then)
+        android.util.Log.i("siduri", "[siduri] page $dir: $px px, edge $now to $then of ${list.height}")
+        if (px == 0) return
+        if (hides && !bare && list.canScrollVertically(dir)) bar(dir < 0)
+        paging = true
+        glide.press(dir, px, viewH() * 2)
+        roll()
+    }
+
+    /** The lines over the screen are not laid out yet: goes there, measures, and comes back before anything is drawn. */
+    private fun up(now: Int, then: Int): Int {
+        val (tops, bottoms) = lines()
+        val first = list.getChildAt(0)
+        if (list.firstVisiblePosition == 0 && first.top >= now - Turn.SLACK) return 0
+        val px = Turn.up(tops, bottoms, now, list.height, first.top)
+        measuring = true
+        val gone = -shift(-px)
+        val back = Turn.trim(lines().first, then)
+        shift(gone)
+        measuring = false
+        // at the beginning there is nothing to give back
+        return if (gone < px) gone else (gone - back).coerceAtLeast(1)
+    }
+
+    /** The tops and the bottoms of the lines that are laid out, from the top of the list. */
+    private fun lines(): Pair<IntArray, IntArray> {
+        val tops = ArrayList<Int>(64)
+        val bottoms = ArrayList<Int>(64)
+        for (k in 0 until list.childCount) {
+            val tv = list.getChildAt(k) as? TextView ?: continue
+            val l = tv.layout ?: continue
+            val y = tv.top + tv.extendedPaddingTop
+            val low = tv.paint.fontMetricsInt.descent
+            for (i in 0 until l.lineCount) { tops.add(y + l.getLineTop(i)); bottoms.add(y + l.getLineBaseline(i) + low) }
+        }
+        return tops.toIntArray() to bottoms.toIntArray()
+    }
+
+    /** Moves the text at once by [px] (a list moves less than its height in one go). Returns how much it moved. */
+    private fun shift(px: Int): Int {
+        var left = px
+        val most = (list.height - list.paddingTop - list.paddingBottom - 2).coerceAtLeast(1)
+        while (left != 0) {
+            val d = left.coerceIn(-most, most)
+            // a child that stays on the screen after the move tells how far it went
+            val k = if (d > 0) list.childCount - 1 else 0
+            val at = list.firstVisiblePosition + k
+            val y = list.getChildAt(k)?.top ?: break
+            list.scrollListBy(d)
+            val went = y - (list.getChildAt(at - list.firstVisiblePosition)?.top ?: (y - d))
+            left -= went
+            if (went != d) break
+        }
+        return px - left
+    }
+
+    /** A key that turns pages is let go after it was held: the text comes to rest with a whole line at the top. */
+    private fun letGo() {
+        val dir = glide.dir
+        glide.release(if (paging && glide.free) Turn.rest(lines().first, edge(barShown), dir, maxOf(ui.dp(4), dir * glide.out)) else 0)
+    }
+
+    /** Going there and back to measure: nothing of it is seen. */
+    private var measuring = false
+    /** The movement under way is that of pages. */
+    private var paging = false
+
+    /** For the log: the first and the last line that are seen whole, each as <item>:<line>/<lines of the item>. */
+    private fun seenLines(): String {
+        val from = edge(barShown) - Turn.SLACK
+        var a = "none"; var b = "none"
+        for (k in 0 until list.childCount) {
+            val tv = list.getChildAt(k) as? TextView ?: continue
+            val l = tv.layout ?: continue
+            val y = tv.top + tv.extendedPaddingTop
+            for (i in 0 until l.lineCount) if (y + l.getLineTop(i) >= from && y + l.getLineBaseline(i) + tv.paint.fontMetricsInt.descent <= list.height + Turn.SLACK) {
+                b = "${list.firstVisiblePosition + k}:$i/${l.lineCount}"
+                if (a == "none") a = b
+            }
+        }
+        return "$a to $b"
+    }
 
     private val glide = Glide()
     private var rolling = false
@@ -365,6 +477,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
 
     private fun rest() {
         rolling = false
+        if (paging) android.util.Log.i("siduri", "[siduri] seen ${seenLines()} of ${list.count}, bar=$barShown")
         android.util.Log.i("siduri", "[siduri] rolled $moved px in $frames frames, $late late, longest %.0f ms, heaviest work %.1f ms".format(java.util.Locale.US, longest, heaviest / 1e6))
     }
 
@@ -484,6 +597,7 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     override fun onWindowFocus(on: Boolean) {
         if (auto) android.util.Log.i("siduri", "[siduri] auto scroll ${if (on) "goes on" else "waits"} at ${topPos()}")
         if (on) runAuto() else { main.removeCallbacks(tick); glide.release() }
+        if (on && p.fullScreen && act.top() === this) act.fullScreen(true)
     }
 
     private fun speed(d: Int) {
@@ -499,10 +613,10 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
         val first = down && e.repeatCount == 0
         when (k) {
             // a held key: the first press starts, and the text goes on until the key is up (Glide)
-            KeyEvent.KEYCODE_DPAD_DOWN -> { if (first) { if (auto) speed(1) else step(1) } else if (!down) glide.release(); return true }
-            KeyEvent.KEYCODE_DPAD_UP -> { if (first) { if (auto) speed(-1) else step(-1) } else if (!down) glide.release(); return true }
-            KeyEvent.KEYCODE_8 -> { if (first) page(1) else if (!down) glide.release(); return true }
-            KeyEvent.KEYCODE_2 -> { if (first) page(-1) else if (!down) glide.release(); return true }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { if (first) { if (auto) speed(1) else if (p.arrowsPage) page(1) else step(1) } else if (!down) letGo(); return true }
+            KeyEvent.KEYCODE_DPAD_UP -> { if (first) { if (auto) speed(-1) else if (p.arrowsPage) page(-1) else step(-1) } else if (!down) letGo(); return true }
+            KeyEvent.KEYCODE_8 -> { if (first) { if (p.arrowsPage) step(1) else page(1) } else if (!down) letGo(); return true }
+            KeyEvent.KEYCODE_2 -> { if (first) { if (p.arrowsPage) step(-1) else page(-1) } else if (!down) letGo(); return true }
             // the text goes from right to left: the keys on the left (◀, 4) go on, those on the right go back
             KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_DPAD_LEFT -> { if (first) section(1); return true }
             KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_DPAD_RIGHT -> { if (first) section(-1); return true }
@@ -514,12 +628,17 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
             KeyEvent.KEYCODE_POUND -> { if (first) setSize(size + 2); return true }
             KeyEvent.KEYCODE_0 -> { if (first) { if (auto) stopAuto() else startAuto() }; return true }
             KeyEvent.KEYCODE_1 -> { if (first) { glide.stop(); list.setSelection(0); list.post { onScrolled() } }; return true }
-            KeyEvent.KEYCODE_9 -> { if (first) { glide.stop(); list.setSelection(list.count - 1); list.post { onScrolled() } }; return true }
+            // in night mode 7 and 9 are the light; the end is on 3 always, and on 9 as before when there is no night mode
+            KeyEvent.KEYCODE_7 -> { if (!act.nightOn) return false; if (first) act.nightStep(-1); return true }
+            KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_9 -> {
+                if (first) { if (k == KeyEvent.KEYCODE_9 && act.nightOn) act.nightStep(1) else { glide.stop(); list.setSelection(list.count - 1); list.post { onScrolled() } } }
+                return true
+            }
             KeyEvent.KEYCODE_MENU -> { if (e.action == KeyEvent.ACTION_UP) menu(); return true }
             KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_UP -> {
                 val dir = if (k == KeyEvent.KEYCODE_VOLUME_DOWN) 1 else -1
                 when (p.volumeKeys) {
-                    "page" -> { if (first) page(dir) else if (!down) glide.release(); return true }
+                    "page" -> { if (first) page(dir) else if (!down) letGo(); return true }
                     "scroll", "speed" -> {
                         // up: start, or faster; down: slower
                         if (first) { if (!auto) { if (dir < 0) startAuto() } else speed(-dir) }
@@ -615,8 +734,8 @@ class ReaderPage(act: MainActivity, private val id: String, private val section:
     /** Size and speed changed with keys are kept quietly (a setting's change would build every page again). */
     private fun saveReading() { p.saveReading(size, speed) }
 
-    override fun onShown() { act.keepScreenOn(true); startWatch() }
-    override fun onHidden() { glide.stop(); stopAuto(); stopWatch(); savePosition(); saveReading(); act.keepScreenOn(false) }
+    override fun onShown() { act.keepScreenOn(true); act.fullScreen(p.fullScreen); startWatch() }
+    override fun onHidden() { glide.stop(); stopAuto(); stopWatch(); savePosition(); saveReading(); act.keepScreenOn(false); act.fullScreen(false) }
     override fun onPause() { glide.stop(); stopAuto(); stopWatch(); savePosition(); saveReading() }
     override fun onResume() { startWatch() }
 }

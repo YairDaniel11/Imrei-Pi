@@ -13,6 +13,7 @@ import com.siduri.app.data.Prefs
 import com.siduri.app.prayer.Tehillim
 import com.siduri.app.zmanim.OmerTime
 import com.siduri.app.zmanim.Place
+import com.siduri.app.zmanim.ReminderDays
 import com.siduri.app.zmanim.ZmanKey
 import com.siduri.app.zmanim.ZmanimCalc
 import com.siduri.app.zmanim.todayAt
@@ -67,12 +68,15 @@ object Reminders {
         val omer = p.omerReminder
         if (wanted.isEmpty() && !omer) return out
         if (omer) Siddur.init(ctx)
+        // one that comes only on some days may be a week away
+        val ahead = if (p.reminderDays.isEmpty()) 2 else 8
         // from yesterday: a reminder after midnight belongs to the evening before
-        for (d in -1..2) {
+        for (d in -1..ahead) {
             val date = today.plusDays(d)
             val z = ZmanimCalc.zmanim(date, place).associate { it.key to it.time.time }
             for ((k, before) in wanted) {
                 val t = z[k] ?: continue
+                if (ReminderDays.of(date) !in ReminderDays.get(p.reminderDays, k.name)) continue
                 val text = if (before == 0) "עכשיו, ${fmt.format(Date(t))}" else "בעוד $before דקות, ב-${fmt.format(Date(t))}"
                 out += Due(t - before * 60_000L, k.label, text, null, "z:$k:$date", known(p.reminderAlert))
             }

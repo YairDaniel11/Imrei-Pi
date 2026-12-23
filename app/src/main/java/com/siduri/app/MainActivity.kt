@@ -18,6 +18,8 @@ import com.siduri.app.prayer.OpenRequest
 import com.siduri.app.ui.Audit
 import com.siduri.app.ui.HomePage
 import com.siduri.app.ui.Morph
+import com.siduri.app.ui.Night
+import com.siduri.app.ui.NightFrame
 import com.siduri.app.ui.Page
 import com.siduri.app.ui.ReaderPage
 import com.siduri.app.ui.Theme
@@ -47,7 +49,7 @@ class MainActivity : Activity() {
         prefs = Prefs.get(this)
         Siddur.init(this)
         applyTheme()
-        root = FrameLayout(this).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        root = NightFrame(this).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
         if (Build.VERSION.SDK_INT >= 35) root.fitsSystemWindows = true
         setContentView(root)
         prefs.addListener(onPrefs)
@@ -67,6 +69,7 @@ class MainActivity : Activity() {
         super.onResume()
         inFront = hasWindowFocus()
         refreshTheme()
+        applyNight()
         top()?.onResume()
     }
 
@@ -98,11 +101,61 @@ class MainActivity : Activity() {
         theme = t
         if (changed) ui = Ui(this, t, prefs.showKeys, prefs.menuKeyLeft)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(t.bg))
-        if (Build.VERSION.SDK_INT >= 21) {
-            window.statusBarColor = t.surface
-            window.navigationBarColor = t.bg
-        }
+        bars()
         return changed
+    }
+
+    private fun bars() {
+        if (Build.VERSION.SDK_INT < 21) return
+        window.statusBarColor = Night.under(theme.surface)
+        window.navigationBarColor = Night.under(theme.bg)
+    }
+
+    // ---------- night mode, full screen ----------
+
+    /** Night mode is on now: always, by the hour, or in the prayer that is open. */
+    var nightOn = false; private set
+
+    private fun isNight(): Boolean = when (prefs.night) {
+        "on" -> true
+        "dark" -> runCatching { isDark() }.getOrDefault(false)
+        "shema" -> stack.any { it is ReaderPage && it.id == Night.SHEMA }
+        else -> false
+    }
+
+    private fun isDark(): Boolean {
+        val place = com.siduri.app.zmanim.Place.from(prefs)
+        val now = System.currentTimeMillis()
+        val z = com.siduri.app.zmanim.ZmanimCalc.zmanim(com.siduri.app.zmanim.todayAt(place), place).associate { it.key to it.time.time }
+        val alos = z[com.siduri.app.zmanim.ZmanKey.ALOS]
+        val tzeit = z[com.siduri.app.zmanim.ZmanKey.TZEIT]
+        return (alos != null && now < alos) || (tzeit != null && now >= tzeit)
+    }
+
+    /** Puts the filter and the light as the settings, the hour and the open prayer ask. */
+    fun applyNight() {
+        if (!::root.isInitialized) return
+        nightOn = isNight()
+        val changed = Night.set(nightOn, prefs.nightFilter, prefs.nightLight)
+        val light = if (nightOn) Night.light(prefs.nightLight) else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        if (window.attributes.screenBrightness != light) window.attributes = window.attributes.apply { screenBrightness = light }
+        if (changed) { root.invalidate(); bars() }
+        if (changed) android.util.Log.i("siduri", "[siduri] night $nightOn, light $light, tint ${Integer.toHexString(Night.tint)}")
+    }
+
+    /** From the keys of a prayer: a little less light, or a little more. */
+    fun nightStep(d: Int) {
+        val v = (prefs.nightLight + d).coerceIn(1, Night.LEVELS)
+        prefs.saveNightLight(v)
+        applyNight()
+        ui.toast("בהירות $v מתוך ${Night.LEVELS}")
+    }
+
+    /** Without the bars of the phone, as long as a prayer that asks for it is open. */
+    fun fullScreen(on: Boolean) {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN) else window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (on) View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY else 0
     }
 
     /**
@@ -111,6 +164,7 @@ class MainActivity : Activity() {
      */
     fun refresh() {
         val anew = applyTheme()
+        applyNight()
         val page = top() ?: return
         if (!anew) { views.keys.retainAll { it === page }; update(page); return }
         val f = captureFocus()
@@ -180,6 +234,7 @@ class MainActivity : Activity() {
 
     private fun showTop(focus: Any? = null) {
         val page = top() ?: return
+        applyNight()
         val v = views[page] ?: page.build().also { views[page] = it }
         if (v.parent !== root) {
             (v.parent as? ViewGroup)?.removeView(v)
@@ -264,6 +319,7 @@ class MainActivity : Activity() {
             id == "page:settings" -> push(com.siduri.app.ui.SettingsPage(this))
             id == "page:look" -> push(com.siduri.app.ui.LookPage(this))
             id == "page:theme" -> push(com.siduri.app.ui.ThemePage(this))
+            id == "page:start" -> push(com.siduri.app.ui.StartPage(this))
             id == "page:keys" -> push(com.siduri.app.ui.KeysPage(this))
             id == "page:about" -> push(com.siduri.app.ui.AboutPage(this))
             else -> open(id)

@@ -11,14 +11,15 @@ class Extras(private val src: DataSource, private val lib: Library) {
     /** Names for תפילה לחולה ([Sick]); null: the text as the corpus has it. */
     @Volatile var sick: List<String>? = null
 
-    class Entry(val id: String, val title: String, val category: String, val nusachim: List<String>)
+    /** [parted]: the nusachim in which it has more than one section. */
+    class Entry(val id: String, val title: String, val category: String, val nusachim: List<String>, val parted: List<String> = emptyList())
 
     val items: List<Entry> by lazy {
         val s = src.open("extras.txt") ?: return@lazy emptyList()
         BufferedReader(InputStreamReader(s, Charsets.UTF_8)).use { r ->
             r.readLines().filter { it.isNotBlank() }.map { l ->
                 val p = l.split('\t')
-                Entry(p[0], p[1], p[2], p[3].split(','))
+                Entry(p[0], p[1], p[2], p[3].split(','), p.getOrElse(4) { "" }.split(',').filter { it.isNotEmpty() })
             }
         }
     }

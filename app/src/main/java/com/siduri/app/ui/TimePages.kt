@@ -11,6 +11,7 @@ import com.siduri.app.Reminders
 import com.siduri.app.util.LocalDate
 import com.siduri.app.zmanim.Cities
 import com.siduri.app.zmanim.Place
+import com.siduri.app.zmanim.ReminderDays
 import com.siduri.app.zmanim.ZmanimCalc
 import com.siduri.app.zmanim.todayAt
 import java.text.SimpleDateFormat
@@ -39,12 +40,13 @@ class ZmanimPage(act: MainActivity, private var date: LocalDate? = null) : Page(
         for (z in list) {
             val next = z.time.time == soon
             val r = p.reminderFor(z.key.name)
-            val sub = r?.let { if (it == 0) "תזכורת בזמן" else "תזכורת $it דקות לפני" }
+            val days = ReminderDays.get(p.reminderDays, z.key.name)
+            val sub = r?.let { (if (it == 0) "תזכורת בזמן" else "תזכורת $it דקות לפני") + (if (days == ReminderDays.ALL) "" else " · " + ReminderDays.label(days)) }
             val row = ui.row(z.key.label, sub, fmt.format(z.time), "z:${z.key}", if (next) ui.t.soon else null) { remind(z.key.name, z.key.label) }
             if (next && near == null) near = "z:${z.key}"
             c.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = ui.dp(3) })
         }
-        c.addView(ui.note("לחיצה על זמן מוסיפה תזכורת לפניו בכל יום. את העיר בוחרים בהגדרות."))
+        c.addView(ui.note("לחיצה על זמן מוסיפה תזכורת לפניו, בכל יום או רק בימים שבוחרים. את העיר בוחרים בהגדרות."))
         return frame
     }
 
@@ -73,11 +75,24 @@ class ZmanimPage(act: MainActivity, private var date: LocalDate? = null) : Page(
         // first in the list: any number of minutes
         val at = opts.indexOf(cur)
         val free = if (at < 0) "זמן אחר: $cur דקות לפני" else "הזנת זמן חופשית"
-        // last in the list: how it is heard, for all of them
+        val days = ReminderDays.get(p.reminderDays, key)
+        // then the days of the week, and last how it is heard, for all of them
         val how = "רטט או צלצול: " + (Reminders.ALERTS.firstOrNull { it.first == p.reminderAlert } ?: Reminders.ALERTS[0]).second
-        ui.choose("תזכורת: $label", listOf(free) + names + how, at + 1, listOf<String?>(null) + names.map { null } + "לכל תזכורות הזמנים") { i ->
-            if (i > names.size) ui.choose("צורת התזכורת לזמנים", Reminders.ALERTS.map { it.second }, Reminders.ALERTS.indexOfFirst { it.first == p.reminderAlert }, Reminders.ALERT_SUBS) { k -> p.reminderAlert = Reminders.ALERTS[k].first }
+        ui.choose("תזכורת: $label", listOf(free) + names + "באילו ימים: ${ReminderDays.label(days)}" + how, at + 1, listOf<String?>(null) + names.map { null } + "רק לזמן הזה" + "לכל תזכורות הזמנים") { i ->
+            if (i == names.size + 1) days(key, label, days)
+            else if (i > names.size) ui.choose("צורת התזכורת לזמנים", Reminders.ALERTS.map { it.second }, Reminders.ALERTS.indexOfFirst { it.first == p.reminderAlert }, Reminders.ALERT_SUBS) { k -> p.reminderAlert = Reminders.ALERTS[k].first }
             else if (i == 0) ui.minutes("כמה דקות לפני?", cur ?: 0, 600) { set(it) } else set(opts[i - 1])
+        }
+    }
+
+    /** The days of the week of the reminder; without a reminder yet, its time is asked for next. */
+    private fun days(key: String, label: String, now: Set<Int>) {
+        ui.chooseMany("באילו ימים? $label", ReminderDays.NAMES, now.map { it - 1 }.toSet()) { on ->
+            if (on.isEmpty()) { ui.toast("צריך לבחור לפחות יום אחד"); return@chooseMany false }
+            p.reminderDays = ReminderDays.with(p.reminderDays, key, on.map { it + 1 }.toSet())
+            Reminders.schedule(act)
+            if (p.reminderFor(key) == null) remind(key, label)
+            true
         }
     }
 

@@ -366,7 +366,7 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         panel.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val holder = FrameLayout(ctx)
+        val holder = NightFrame(ctx)
         holder.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         d.setContentView(holder)
         d.window?.let { w ->
@@ -444,8 +444,8 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
         }
     }
 
-    /** Several items on or off. [onDone] gets the chosen indexes. */
-    fun chooseMany(title: String, items: List<String>, chosen: Set<Int>, onDone: (Set<Int>) -> Unit): Dialog {
+    /** Several items on or off. [onDone] gets the chosen indexes, and returns false to keep the dialog open. */
+    fun chooseMany(title: String, items: List<String>, chosen: Set<Int>, onDone: (Set<Int>) -> Boolean): Dialog {
         val state = chosen.toMutableSet()
         val list = vertical()
         fun mark(i: Int) = (if (i in state) "☑ " else "☐ ") + items[i]
@@ -457,7 +457,7 @@ class Ui(val ctx: Context, val t: Theme, val showKeys: Boolean = true, val menuL
             }
             list.add(r, bottom = 3)
         }
-        return dialog(title, list, "שמירה", { onDone(state); true })
+        return dialog(title, list, "שמירה", { onDone(state) }).also { list.getChildAt(0)?.let { r -> r.post { r.requestFocus() } } }
     }
 
     /**

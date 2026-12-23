@@ -9,6 +9,7 @@ import com.siduri.app.engine.Extras
 import com.siduri.app.engine.FlagTable
 import com.siduri.app.engine.Item
 import com.siduri.app.engine.Library
+import com.siduri.app.engine.Passages
 import com.siduri.app.engine.Profile
 import com.siduri.app.engine.Rendered
 import com.siduri.app.engine.Services
@@ -148,10 +149,13 @@ object Catalog {
         Siddur.extras.sick = sick
         val r: Rendered?
         val title: String
+        // the blessings of a weekday's עמידה are written as in the printed siddur, each in one go
+        var weekday = false
         when {
             id in Siddur.SERVICE_NAMES -> {
                 val f = day.flagsFor(id) ?: return null
                 r = Siddur.services.render(p.nusach, id, f)
+                weekday = Siddur.services.route(id, f) == "weekday"
                 val night = if (id == Siddur.MAARIV) nightLabel(f) else ""
                 title = Siddur.SERVICE_NAMES[id]!! + if (night.isNotEmpty()) " · $night" else ""
             }
@@ -183,7 +187,7 @@ object Catalog {
             else -> return null
         }
         if (r == null || r.items.isEmpty()) return null
-        return Opened(id, title, Sections.withStart(withName(r, dn)))
+        return Opened(id, title, Sections.withStart(withName(Passages.arrange(r, weekday), dn)))
     }
 
     /** A passage the user wrote: a line that starts with "#" is a heading. */

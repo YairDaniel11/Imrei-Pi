@@ -25,7 +25,31 @@ def contrast(a, b):
     return max(a, b) / min(a, b)
 
 
-if kind == "texts":
+if kind == "pages":
+    # the pages that were turned, from the app's log: each has to begin at the line after the one before it ended, or (up) to end at the line before it
+    rows = []
+    for l in open(sys.argv[2], encoding="utf8", errors="replace"):
+        m = re.search(r"\[siduri\] page (-?1): (-?\d+) px", l)
+        if m:
+            rows.append([int(m.group(1)), int(m.group(2)), None])
+        m = re.search(r"\[siduri\] seen (\d+):(\d+)/(\d+) to (\d+):(\d+)/(\d+)", l)
+        if m and rows:
+            rows[-1][2] = [int(x) for x in m.groups()]
+    rows = [r for r in rows if r[2]]
+    bad = 0
+    for a, b in zip(rows, rows[1:]):
+        (p, i, n, q, j, m), (p2, i2, n2, q2, j2, m2) = a[2], b[2]
+        if b[0] > 0:
+            want = (q, j + 1) if j + 1 < m else (q + 1, 0)
+            ok = (p2, i2) <= want if b is rows[-1] else (p2, i2) == want
+        else:
+            want = (p, i - 1) if i > 0 else (p - 1, None)
+            ok = q2 > want[0] or (q2 == want[0] and (j2 >= want[1] if want[1] is not None else j2 == m2 - 1))
+        if not ok:
+            bad += 1
+            print("   LINE LOST: page %+d: %s, then %s" % (b[0], a[2], b[2]))
+    print("   %d pages, %d with a line lost" % (len(rows), bad))
+elif kind == "texts":
     inside = None
     for a in nodes(sys.argv[2]):
         mark = "* " if a.get("focused") == "true" else "  "

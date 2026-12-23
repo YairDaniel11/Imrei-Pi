@@ -64,6 +64,21 @@ class SectionsTest {
         }
     }
 
+    /** A prayer that opens at a section: ברכת המזון without the זימון, in the three nusachim, on every kind of day. */
+    @Test fun opensAtASection() {
+        val extras = Extras(src, lib)
+        for (n in listOf("ashkenaz", "sfard", "edot_mizrach")) for (day in listOf(LocalDate.of(2026, 12, 23), LocalDate.of(2026, 12, 26), LocalDate.of(2027, 1, 9))) {
+            val f = table.flagsFor(day, Profile(n, false, true, true, "fourteenth"))!!
+            val r = Sections.withStart(Passages.arrange(extras.render("birkat_hamazon", n, f)!!, false))
+            val i = Sections.find(r.sections, "ברכת הזן", 0)
+            assertTrue("$n: ${r.sections}", i > 0)
+            assertTrue(n, Text.plain(r.items[r.nav[i] + 1].text).let { it.startsWith("ברוך אתה יהוה אלהינו מלך העולם") && it.contains("הזן את העולם") || it.contains("הזן אותנו") })
+        }
+        assertEquals("the second of that name", 3, Sections.find(listOf("א", "קַדִּישׁ", "ב", "קדיש"), "קדיש", 1))
+        assertEquals("only one of them today", 1, Sections.find(listOf("א", "קדיש"), "קדיש", 1))
+        assertEquals("not said today", -1, Sections.find(listOf("א", "ב"), "הלל", 0))
+    }
+
     @Test fun movingAround() {
         val nav = listOf(0, 4, 5, 9)
         assertEquals(0, Sections.current(nav, 3)); assertEquals(2, Sections.current(nav, 8))
