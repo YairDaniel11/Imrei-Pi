@@ -41,7 +41,7 @@
 ./gradlew assembleRelease        # מכין את הנתונים (דורש Node) ובונה APK
 ./gradlew testDebugUnitTest      # בדיקות: השוואה למה שסידורון מציג, מרווחים, גלילת דף, טעמים, עומר, חולים, צבעים
 ```
-כל דחיפה בונה ובודקת ב-GitHub Actions, בלי להוציא גרסה. טיוטת Release פרטית עם `hegyon-libi.apk` נוצרת רק בהפעלה ידנית (Run workflow) בענף שאינו main.
+כל דחיפה בונה ובודקת ב-GitHub Actions, בלי להוציא גרסה. טיוטת Release פרטית עם `hegyon-libi.apk` נוצרת רק בהפעלה ידנית (Run workflow), ורק כשמפתח החתימה במקום.
 
 ### חתימה
 המפתח של האפליקציה לא נמצא בריפו. הבנייה ב-GitHub לוקחת אותו משני סודות של המאגר (Settings, Secrets and variables, Actions):

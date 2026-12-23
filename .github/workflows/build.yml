@@ -70,12 +70,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download -p hegyon-libi.apk -O old.apk || echo "no version is out yet"
-      # Only when started by hand ("Run workflow") on a branch other than main: a private draft
+      # Only when started by hand ("Run workflow"): a private draft
       # release with the APK, visible only to the repository's owner. A push builds and tests
       # and gives out no version. Nothing is published: that is a press of the owner on the draft.
       # Its words are docs/release-notes.md. Before the emulator, which goes on testing after it.
       - name: Private draft release
-        if: github.event_name == 'workflow_dispatch' && github.ref_name != 'main'
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNED: ${{ steps.key.outputs.file != '' }}
