@@ -1,23 +1,36 @@
 package com.siduri.app.zmanim
 
-/** The zmanim the app shows and can remind about, in display order. */
-enum class ZmanKey(val label: String) {
-    ALOS("עלות השחר"),
-    MISHEYAKIR("משיכיר (טלית ותפילין)"),
-    SUNRISE("הנץ החמה"),
-    SOF_SHMA_MGA("סוף זמן ק״ש מג״א"),
-    SOF_SHMA_GRA("סוף זמן ק״ש גר״א"),
-    SOF_TFILA_MGA("סוף זמן תפילה מג״א"),
-    SOF_TFILA_GRA("סוף זמן תפילה גר״א"),
-    CHATZOS("חצות היום"),
-    MINCHA_GEDOLA("מנחה גדולה"),
-    MINCHA_KETANA("מנחה קטנה"),
-    PLAG("פלג המנחה"),
-    CANDLES("הדלקת נרות"),
-    SUNSET("שקיעה"),
-    TZEIT("צאת הכוכבים"),
-    TZEIT_RT("צאת הכוכבים ר״ת"),
-    CHATZOS_LAYLA("חצות הלילה"),
+import com.kosherjava.zmanim.ComplexZmanimCalendar
+import java.util.Date
+
+/**
+ * What the app shows on the page of the day's times, from dawn to midnight, and can remind of.
+ * Each knows its name and how KosherJava computes it; the reminders in the settings are kept by
+ * the constant's name, so a name is not changed.
+ */
+enum class ZmanKey(val label: String, internal val of: (ComplexZmanimCalendar) -> Date?) {
+    /** 72 minutes before sunrise. */
+    ALOS("עלות השחר", { it.alosHashachar }),
+    /** The sun 11.5° under the horizon. */
+    MISHEYAKIR("משיכיר (טלית ותפילין)", { it.misheyakir11Point5Degrees }),
+    SUNRISE("הנץ החמה", { it.sunrise }),
+    // the day of the מג״א is from dawn to 72 minutes after sunset, that of the גר״א from sunrise to sunset
+    SOF_SHMA_MGA("סוף זמן ק״ש מג״א", { it.sofZmanShmaMGA }),
+    SOF_SHMA_GRA("סוף זמן ק״ש גר״א", { it.sofZmanShmaGRA }),
+    SOF_TFILA_MGA("סוף זמן תפילה מג״א", { it.sofZmanTfilaMGA }),
+    SOF_TFILA_GRA("סוף זמן תפילה גר״א", { it.sofZmanTfilaGRA }),
+    CHATZOS("חצות היום", { it.chatzos }),
+    MINCHA_GEDOLA("מנחה גדולה", { it.minchaGedola }),
+    MINCHA_KETANA("מנחה קטנה", { it.minchaKetana }),
+    PLAG("פלג המנחה", { it.plagHamincha }),
+    /** Only on the eve of שבת or יום טוב. */
+    CANDLES("הדלקת נרות", { it.candleLighting }),
+    SUNSET("שקיעה", { it.sunset }),
+    /** The sun 8.5° under the horizon: three small stars. */
+    TZEIT("צאת הכוכבים", { it.tzaisGeonim8Point5Degrees }),
+    /** 72 minutes after sunset, רבנו תם. */
+    TZEIT_RT("צאת הכוכבים ר״ת", { it.tzais72 }),
+    CHATZOS_LAYLA("חצות הלילה", { it.solarMidnight }),
 }
 
 /** The time that comes next for the prayer of this hour, shown under its name on the home page. */

@@ -2,20 +2,18 @@ package com.siduri.app.util
 
 /** Hebrew numerals, both ways. Plain Kotlin, so the unit tests run it. */
 object Gematria {
-    fun format(n: Int): String {
-        if (n <= 0) return n.toString()
-        val sb = StringBuilder()
-        var x = n
-        val hundreds = listOf(400 to "ת", 300 to "ש", 200 to "ר", 100 to "ק")
-        for ((v, l) in hundreds) while (x >= v) { sb.append(l); x -= v }
-        when (x) {
-            15 -> { sb.append("טו"); x = 0 }
-            16 -> { sb.append("טז"); x = 0 }
+    /** The letters of numbers from the largest down, as a number is written. */
+    private const val LETTERS = "תשרקצפעסנמלכיטחזוהדגבא"
+
+    /** 15 is טו and 16 is טז; above 499 ת is written again. Zero and less stay digits. */
+    fun format(n: Int): String = if (n < 1) "$n" else buildString {
+        var left = n
+        for (letter in LETTERS) {
+            val worth = VALUES.getValue(letter)
+            // not י and then ה or ו: nine is taken first, and six or seven are left
+            if (letter == 'י' && left in 15..16) { append('ט'); left -= 9 }
+            while (left >= worth) { append(letter); left -= worth }
         }
-        val tens = "יכלמנסעפצ"
-        if (x >= 10) { sb.append(tens[x / 10 - 1]); x %= 10 }
-        if (x > 0) sb.append("אבגדהוזחט"[x - 1])
-        return sb.toString()
     }
 
     private val VALUES = mapOf('א' to 1, 'ב' to 2, 'ג' to 3, 'ד' to 4, 'ה' to 5, 'ו' to 6, 'ז' to 7, 'ח' to 8, 'ט' to 9,

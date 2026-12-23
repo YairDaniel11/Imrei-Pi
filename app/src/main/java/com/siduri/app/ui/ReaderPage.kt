@@ -28,7 +28,7 @@ import com.siduri.app.engine.Item
 import com.siduri.app.engine.Sections
 import com.siduri.app.engine.Teamim
 import com.siduri.app.engine.Turn
-import com.siduri.app.prayer.AlertClock
+import com.siduri.app.prayer.Wakefulness
 import kotlin.concurrent.thread
 
 /**
@@ -557,8 +557,9 @@ class ReaderPage(act: MainActivity, val id: String, private val section: String?
 
     // ---------- שמירת ערנות ----------
 
-    private var clock: AlertClock? = null
+    private var wake: Wakefulness? = null
     private val buzzer by lazy { Buzzer(act) }
+    private fun clockNow() = android.os.SystemClock.elapsedRealtime()
 
     /**
      * Counts from the last key or touch, not from the last movement: the automatic scrolling
@@ -566,14 +567,13 @@ class ReaderPage(act: MainActivity, val id: String, private val section: String?
      */
     private val watch = object : Runnable {
         override fun run() {
-            val c = clock ?: return
-            val now = android.os.SystemClock.elapsedRealtime()
+            val w = wake ?: return
             // a menu or another window over the prayer: nothing is counted
-            if (!act.inFront) c.poke(now)
-            when (c.step(now)) {
-                AlertClock.Cmd.START -> { android.util.Log.i("siduri", "[siduri] alert, auto=$auto"); buzzer.start() }
-                AlertClock.Cmd.STOP -> { android.util.Log.i("siduri", "[siduri] alert ends"); buzzer.stop() }
-                AlertClock.Cmd.NONE -> {}
+            if (!act.inFront) w.signOfLife(clockNow())
+            val on = w.vibrates(clockNow())
+            if (on != buzzer.running) {
+                android.util.Log.i("siduri", if (on) "[siduri] alert, auto=$auto" else "[siduri] alert ends")
+                if (on) buzzer.start() else buzzer.stop()
             }
             main.postDelayed(this, 500)
         }
@@ -582,17 +582,17 @@ class ReaderPage(act: MainActivity, val id: String, private val section: String?
     private fun startWatch() {
         stopWatch()
         if (!p.alert) return
-        clock = AlertClock(p.alertMinutes * 60_000L, p.alertSeconds * 1000L, android.os.SystemClock.elapsedRealtime())
+        wake = Wakefulness(p.alertMinutes * 60_000L, p.alertSeconds * 1000L, clockNow())
         main.postDelayed(watch, 500)
     }
 
     private fun stopWatch() {
         main.removeCallbacks(watch)
-        if (clock != null) buzzer.stop()
-        clock = null
+        if (wake != null) buzzer.stop()
+        wake = null
     }
 
-    override fun onUser() { clock?.poke(android.os.SystemClock.elapsedRealtime()) }
+    override fun onUser() { wake?.signOfLife(clockNow()) }
 
     override fun onWindowFocus(on: Boolean) {
         if (auto) android.util.Log.i("siduri", "[siduri] auto scroll ${if (on) "goes on" else "waits"} at ${topPos()}")

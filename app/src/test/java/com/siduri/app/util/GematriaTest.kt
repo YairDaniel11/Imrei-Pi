@@ -12,6 +12,10 @@ class GematriaTest {
         }
     }
 
+    /** The numbers that are easy to get wrong, and those of years. */
+    @Test fun written() = assertEquals(listOf("א", "י", "טו", "טז", "יז", "כ", "צט", "קטו", "קיט", "רטז", "תצט", "תשפז", "תתקצט", "0"),
+        listOf(1, 10, 15, 16, 17, 20, 99, 115, 119, 216, 499, 787, 999, 0).map { Gematria.format(it) })
+
     @Test fun asPeopleTypeIt() {
         for (s in listOf("קיג", "קי״ג", "קי\"ג", " קיג ", "פרק קיג", "ק י ג", "113", "פרק 113")) assertEquals(s, 113, Gematria.parse(s))
         assertEquals(15, Gematria.parse("יה"))

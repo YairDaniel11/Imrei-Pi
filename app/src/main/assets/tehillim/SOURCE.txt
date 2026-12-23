@@ -1,4 +1,0 @@
-ספר תהילים עם ניקוד וטעמים.
-Source: Sefaria, version "Tanach with Ta'amei Hamikra" (Westminster Leningrad Codex, http://www.tanach.us/Tanach.xml).
-License: Public Domain (as stated in the Sefaria export metadata).
-Downloaded from https://storage.googleapis.com/sefaria-export/json/Tanakh/Writings/Psalms/Hebrew/Tanach%20with%20Ta%27amei%20Hamikra.json

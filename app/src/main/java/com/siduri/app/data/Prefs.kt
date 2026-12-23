@@ -73,9 +73,6 @@ class Prefs private constructor(ctx: Context) {
 
     // ---- place ----
     var cityId: String get() = str("cityId", "jerusalem"); set(v) = setStr("cityId", v)
-    var gpsLat: Double get() = str("gpsLat", "31.778").toDoubleOrNull() ?: 31.778; set(v) = setStr("gpsLat", v.toString())
-    var gpsLon: Double get() = str("gpsLon", "35.235").toDoubleOrNull() ?: 35.235; set(v) = setStr("gpsLon", v.toString())
-    var gpsTz: String get() = str("gpsTz", "Asia/Jerusalem"); set(v) = setStr("gpsTz", v)
 
     // ---- keys ----
     /** ▲▼ in a prayer turn a page, and 2 and 8 a few lines (false: the other way round). */
