@@ -29,10 +29,10 @@ if kind == "pages":
     # the pages that were turned, from the app's log: each has to begin at the line after the one before it ended, or (up) to end at the line before it
     rows = []
     for l in open(sys.argv[2], encoding="utf8", errors="replace"):
-        m = re.search(r"\[siduri\] page (-?1): (-?\d+) px", l)
+        m = re.search(r"\[hegyon\] page (-?1): (-?\d+) px", l)
         if m:
             rows.append([int(m.group(1)), int(m.group(2)), None])
-        m = re.search(r"\[siduri\] seen (\d+):(\d+)/(\d+) to (\d+):(\d+)/(\d+)", l)
+        m = re.search(r"\[hegyon\] seen (\d+):(\d+)/(\d+) to (\d+):(\d+)/(\d+)", l)
         if m and rows:
             rows[-1][2] = [int(x) for x in m.groups()]
     rows = [r for r in rows if r[2]]
@@ -63,7 +63,7 @@ elif kind == "texts":
             print("   " + mark + t[:70].replace("&#10;", " / "))
 elif kind == "softkeys":
     all_ = [a for a in nodes(sys.argv[2]) if len(a["box"]) == 4]
-    low = max(a["box"][3] for a in all_ if "com.siduri" in a.get("package", ""))
+    low = max(a["box"][3] for a in all_ if "il.hegyonlibi" in a.get("package", ""))
     row = sorted((a["box"][0], a["box"][2], a["text"]) for a in all_ if a.get("text") and a["box"][3] >= low - 12 and a["box"][3] - a["box"][1] < 60)
     print("   at the bottom, left to right:", " | ".join("%s (%d-%d)" % (t, x0, x1) for x0, x1, t in row) or "nothing")
 elif kind == "word":
@@ -86,7 +86,7 @@ elif kind == "widget":
     im = Image.open(sys.argv[3]).convert("RGB")
     all_ = list(nodes(sys.argv[2]))
     for a in all_:
-        if a.get("resource-id") == "com.siduri.app:id/widget_root":
+        if a.get("resource-id") == "il.hegyonlibi:id/widget_root":
             b = a["box"]
             c = collections.Counter(im.crop(b).getdata()).most_common(300)
             back = c[0][0]

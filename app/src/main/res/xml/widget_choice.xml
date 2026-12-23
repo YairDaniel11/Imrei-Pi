@@ -11,5 +11,5 @@
     android:initialLayout="@layout/widget"
     android:description="@string/widget_choice"
     android:widgetCategory="home_screen|keyguard"
-    android:configure="com.siduri.app.WidgetConfigActivity"
+    android:configure="il.hegyonlibi.WidgetConfigActivity"
     android:widgetFeatures="reconfigurable" />

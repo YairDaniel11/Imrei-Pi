@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Siduri"
+rootProject.name = "Hegyon-Libi"
 include(":app")

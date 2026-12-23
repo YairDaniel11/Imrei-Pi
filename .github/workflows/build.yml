@@ -28,9 +28,28 @@ jobs:
         run: tools/subset-fonts.sh
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --console=plain
+      # The app's own key, from the repository's secrets: SIGNING_KEYSTORE (the key file in base64) and
+      # SIGNING_PASSWORD. Without them the build goes on with a debug key and says so. Neither is ever printed.
+      - name: Signing key
+        id: key
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: bash tools/signing-key.sh
       # lint runs on release builds and fails on calls to APIs newer than Android 4.4
       - name: Build APK
+        env:
+          SIGNING_KEYSTORE_FILE: ${{ steps.key.outputs.file }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: ./gradlew assembleRelease --console=plain
+      - name: Remove the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/app.keystore"
+      # the fingerprint of the certificate is public: it is in every APK
+      - name: Who signed the APK
+        run: |
+          APKSIGNER=$(ls -d $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+          $APKSIGNER verify --min-sdk-version 19 --print-certs app/build/outputs/apk/release/app-release.apk
       # what the launcher gets as the app's icon on each Android version (PNG below 8.0)
       - name: Icon in the APK
         run: |
@@ -44,7 +63,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: (gh release download -p imrei-pi.apk -O old.apk || gh release download draft-fixes-list-1 -p imrei-pi.apk -O old.apk) && ls -l old.apk
+        run: gh release download -p hegyon-libi.apk -O old.apk || echo "no version is out yet"
       # Only when started by hand ("Run workflow") on a branch other than main: a private draft
       # release with the APK, visible only to the repository's owner. A push builds and tests
       # and gives out no version. Nothing is published: that is a press of the owner on the draft.
@@ -53,8 +72,13 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && github.ref_name != 'main'
         env:
           GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ steps.key.outputs.file != '' }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk imrei-pi.apk
+          if [ "$SIGNED" != true ]; then
+            echo "::error title=אין מפתח חתימה::לא נוצרה גרסה. צריך להוסיף את הסודות SIGNING_KEYSTORE ו-SIGNING_PASSWORD בהגדרות המאגר."
+            exit 1
+          fi
+          cp app/build/outputs/apk/release/app-release.apk hegyon-libi.apk
           VERSION=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
           TAG="v$VERSION"
           # remove the previous draft of this version (drafts only; a published release is never touched)
@@ -62,9 +86,9 @@ jobs:
             --jq ".[] | select(.draft == true and .tag_name == \"$TAG\") | .id" | while read -r id; do
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
             done
-          gh release create "$TAG" imrei-pi.apk --draft --target "$GITHUB_SHA" \
-            --title "אמרי פי $VERSION" --notes-file docs/release-notes.md
-          sha256sum imrei-pi.apk
+          gh release create "$TAG" hegyon-libi.apk --draft --target "$GITHUB_SHA" \
+            --title "הגיון ליבי $VERSION" --notes-file docs/release-notes.md
+          sha256sum hegyon-libi.apk
       # Runs the APK on an Android 4.4 emulator and prints crashes (does not fail the build)
       - name: Enable KVM
         run: |
@@ -97,5 +121,5 @@ jobs:
         continue-on-error: true
         with:
           retention-days: 5
-          name: imrei-pi-apk
+          name: hegyon-libi-apk
           path: app/build/outputs/apk/release/app-release.apk

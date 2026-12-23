@@ -9,26 +9,26 @@ A="timeout 120 adb"
 $A wait-for-device
 $A shell getprop ro.build.version.release
 $A logcat -c
-ver() { $A shell dumpsys package com.siduri.app | tr -d '\r' | grep -o "versionCode=[0-9]*\|versionName=.*"; }
+ver() { $A shell dumpsys package il.hegyonlibi | tr -d '\r' | grep -o "versionCode=[0-9]*\|versionName=.*"; }
 shot() { $A shell screencap -p /data/local/tmp/s.png && $A pull /data/local/tmp/s.png "$OUT/$1.png" >/dev/null 2>&1; }
 # a picture of the screen in the log itself, to be looked at (small: 240x320)
 see() { $A shell screencap -p /data/local/tmp/s.png; $A pull /data/local/tmp/s.png "$OUT/$1.png" >/dev/null 2>&1
   python3 -c "import sys;from PIL import Image;Image.open(sys.argv[1]).convert('RGB').quantize(32).save(sys.argv[2],optimize=True)" "$OUT/$1.png" "$OUT/s8.png"; echo "PNG $1 $(base64 -w0 "$OUT/s8.png")"; }
-alive() { $A shell ps | grep -c com.siduri.app; }
-pid() { $A shell ps | grep com.siduri.app | head -1 | awk '{print $2}'; }
+alive() { $A shell ps | grep -c il.hegyonlibi; }
+pid() { $A shell ps | grep il.hegyonlibi | head -1 | awk '{print $2}'; }
 # the main thread's stack (and the others): shows where the app is stuck
 stacks() { local p; p=$(pid); [ -n "$p" ] || { echo "no process"; return; }
   $A shell rm -f /data/anr/traces.txt; $A shell kill -3 "$p"; sleep 3
   $A shell cat /data/anr/traces.txt | tr -d '\r' | awk '/^"main"/,/^$/' | head -60
   $A shell cat /data/anr/traces.txt | tr -d '\r' | grep -A25 '^"' | grep -v '^"main"' | head -120; }
-mem() { $A shell dumpsys meminfo com.siduri.app | grep -E "TOTAL|Dalvik Heap|Native Heap" | head -4; }
+mem() { $A shell dumpsys meminfo il.hegyonlibi | grep -E "TOTAL|Dalvik Heap|Native Heap" | head -4; }
 # what is on screen: the focused control and the first texts (uiautomator exists on 4.4)
 screen() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1
   $A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -o 'text="[^"]*"[^/]*focused="true"\|focused="true"' | head -3 | sed 's/^/  focus: /'
   $A shell cat /data/local/tmp/u.xml | tr '>' '\n' | grep -o 'text="[^"]\+"' | head -12 | tr '\n' ' '; echo; }
 key() { $A shell input keyevent "$1"; sleep "${2:-1}"; }
 step() { echo "== $1"; }
-PREFS=/data/data/com.siduri.app/shared_prefs/settings.xml
+PREFS=/data/data/il.hegyonlibi/shared_prefs/settings.xml
 texts() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; $A shell cat /data/local/tmp/u.xml | tr -d '\r' > "$OUT/u.xml"
   python3 -W ignore tools/device/look.py texts "$OUT/u.xml"; }
 look() { shot "$1"; $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; $A shell cat /data/local/tmp/u.xml | tr -d '\r' > "$OUT/u.xml"
@@ -42,24 +42,24 @@ tapby() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1
 setp() { local kv k v x="<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>"
   for kv in nusach=ashkenaz teamim=all ${RESUME-resume=false} "$@"; do k=${kv%%=*}; v=${kv#*=}
     case "$v" in true|false) x="$x<boolean name=\"$k\" value=\"$v\" />";; *[!0-9]*) x="$x<string name=\"$k\">$v</string>";; *) x="$x<int name=\"$k\" value=\"$v\" />";; esac; done
-  echo "$x</map>" > "$OUT/settings.xml"; $A shell am force-stop com.siduri.app; $A shell rm -f $PREFS.bak; $A push "$OUT/settings.xml" $PREFS >/dev/null 2>&1; $A shell chmod 666 $PREFS; $A shell chmod 777 ${PREFS%/*}
-  $A shell am start -n com.siduri.app/.MainActivity >/dev/null 2>&1; sleep 5; key 19; }  # a key ends the touch mode of the taps
+  echo "$x</map>" > "$OUT/settings.xml"; $A shell am force-stop il.hegyonlibi; $A shell rm -f $PREFS.bak; $A push "$OUT/settings.xml" $PREFS >/dev/null 2>&1; $A shell chmod 666 $PREFS; $A shell chmod 777 ${PREFS%/*}
+  $A shell am start -n il.hegyonlibi/.MainActivity >/dev/null 2>&1; sleep 5; key 19; }  # a key ends the touch mode of the taps
 # opens a row of the page by its words: down until it is seen, then a tap
 find() { local i; for i in 1 2 3 4 5 6 7 8 9; do tapby "$1" | grep -q tapped && { echo "  opened $1"; return; }; for j in 1 2 3 4 5; do $A shell input keyevent 20; done; done; echo "  no $1"; }
-at() { $A logcat -d -v time | tr -d '\r' | grep -E "\[siduri\] (at|jump|x?[a-z:]* begins)" | tail -"$1" | sed 's/^.*\[siduri\]/   /'; }
+at() { $A logcat -d -v time | tr -d '\r' | grep -E "\[hegyon\] (at|jump|x?[a-z:]* begins)" | tail -"$1" | sed 's/^.*\[hegyon\]/   /'; }
 # ---- the notes on 1.1, second list ----
 real() { $A shell wm size 240x320 >/dev/null; $A shell wm density 120 >/dev/null; sleep 6; }   # the user's phone
 usual() { $A shell wm size reset >/dev/null; $A shell wm density reset >/dev/null; sleep 6; }
 KBD=""
 kbd() { KBD=$($A shell getevent -p 2>/dev/null | tr -d '\r' | awk '/add device/{d=$NF} /name:.*(qwerty|AT Translated|keyboard)/{print d; exit}'); echo "  keyboard: $KBD"; }
 hold() { $A shell "sendevent $KBD 1 $1 1; sendevent $KBD 0 0 0; sleep $2; sendevent $KBD 1 $1 0; sendevent $KBD 0 0 0"; }
-WIN=com.siduri.app/com.siduri.app.MainActivity
+WIN=il.hegyonlibi/il.hegyonlibi.MainActivity
 # the times at which the screen really showed a new frame, from the system itself
 frames() { $A shell dumpsys SurfaceFlinger --latency $WIN | tr -d '\r' | awk 'NR>1 && NF==3 && $2>0 && $2<9e18 {t=$2/1e6; if (p) {g=t-p; n++; s+=g; if (g>m) m=g; if (g>40) l++}; p=t} END {if (n) printf "  screen: %d frames, average %.0f ms, longest %.0f ms, over 40 ms: %d\n", n, s/n, m, l+0; else print "  screen: no data"}'; }
 scrolls() { kbd; for te in none all; do for j in false true; do setp teamim=$te justify=$j style=clean mode=light; key 8 5; key 11 1; key 11 1
-  $A shell dumpsys SurfaceFlinger --latency-clear $WIN >/dev/null; hold 108 2; echo "  teamim=$te justify=$j:"; frames; sleep 1; $A logcat -d | tr -d '\r' | grep "\[siduri\] rolled" | tail -1 | sed 's/^.*\[siduri\]/   /'; $A shell am force-stop com.siduri.app; done; done; }
-item() { $A shell am start -n com.siduri.app/.MainActivity --es item "$1" >/dev/null 2>&1; sleep "${2:-2}"; }
-inplace() { $A logcat -d | tr -d '\r' | grep "\[siduri\] in place" | tail -"$1" | sed 's/^.*\[siduri\]/   /'; }
+  $A shell dumpsys SurfaceFlinger --latency-clear $WIN >/dev/null; hold 108 2; echo "  teamim=$te justify=$j:"; frames; sleep 1; $A logcat -d | tr -d '\r' | grep "\[hegyon\] rolled" | tail -1 | sed 's/^.*\[hegyon\]/   /'; $A shell am force-stop il.hegyonlibi; done; done; }
+item() { $A shell am start -n il.hegyonlibi/.MainActivity --es item "$1" >/dev/null 2>&1; sleep "${2:-2}"; }
+inplace() { $A logcat -d | tr -d '\r' | grep "\[hegyon\] in place" | tail -"$1" | sed 's/^.*\[hegyon\]/   /'; }
 value() { $A shell cat $PREFS | tr -d '\r' | grep -o "name=\"$1\"[^/]*" | head -1; }
 notes2() {
   step "a held key: the text goes on evenly (as on the user's phone: 240x320)"; real; scrolls
@@ -81,49 +81,49 @@ notes2() {
   step "a reminder: vibration, sound, both"
   NOW=$($A shell date +%Y%m%d.%H%M%S | tr -d '\r')
   for al in both vibrate sound; do $A shell date -s 20270429.180000 >/dev/null; setp omerReminder=true omerAt=1262 omerAlert=$al; $A shell date -s 20270429.180205 >/dev/null
-    $A shell am broadcast -a com.siduri.app.REMINDER -n com.siduri.app/.ReminderReceiver >/dev/null; sleep 4
-    $A logcat -d | tr -d '\r' | grep "\[siduri\] reminder" | tail -1 | sed 's/^.*\[siduri\]/   /'; $A shell dumpsys notification | tr -d '\r' | grep -A12 "pkg=com.siduri.app" | grep -o "defaults=[^ ]*" | head -1; $A shell am force-stop com.siduri.app; done
+    $A shell am broadcast -a il.hegyonlibi.REMINDER -n il.hegyonlibi/.ReminderReceiver >/dev/null; sleep 4
+    $A logcat -d | tr -d '\r' | grep "\[hegyon\] reminder" | tail -1 | sed 's/^.*\[hegyon\]/   /'; $A shell dumpsys notification | tr -d '\r' | grep -A12 "pkg=il.hegyonlibi" | grep -o "defaults=[^ ]*" | head -1; $A shell am force-stop il.hegyonlibi; done
   $A shell date -s "$NOW" >/dev/null
   setp omerReminder=true; item page:settings 3; find "צורת התזכורת לעומר"; texts; tapby "רטט בלבד"; value omerAlert; item page:zmanim 3; key 20 1; key 23 2; texts | tail -14; key 4 1
   step "אודות, and the credits in their window"; item page:about 3; texts; see 86-about; key 20 1; key 23 2; texts | head -8; see 86-credits; key 20 1; key 20 1; key 20 1; key 20 1; see 86-credits-2; key 20 1; key 20 1; texts | tail -6
-  for i in $(seq 1 12); do key 19 0; done; sleep 1; echo "  back up:"; texts | head -8; see 86-credits-3; key 23 4; echo "  the site, by the middle key:"; $A logcat -d | tr -d '\r' | grep -E "\[siduri\] site|START.*tfilon" | tail -2 | cut -c1-200; $A shell dumpsys activity | tr -d '\r' | grep mFocusedActivity; $A shell am force-stop com.android.browser; sleep 2
-  step "words that have no room, in every theme"; $A shell setprop log.tag.siduri.audit DEBUG
+  for i in $(seq 1 12); do key 19 0; done; sleep 1; echo "  back up:"; texts | head -8; see 86-credits-3; key 23 4; echo "  the site, by the middle key:"; $A logcat -d | tr -d '\r' | grep -E "\[hegyon\] site|START.*tfilon" | tail -2 | cut -c1-200; $A shell dumpsys activity | tr -d '\r' | grep mFocusedActivity; $A shell am force-stop com.android.browser; sleep 2
+  step "words that have no room, in every theme"; $A shell setprop log.tag.hegyon.audit DEBUG
   for st in clean night classic dyo yam zayit heres pehham hatzot yaar; do $A logcat -c; setp style=$st mode=light alert=true omerReminder=true showNumbers=true sickNames=x
-    for pg in settings look theme keys about zmanim calendar tehillim more; do item page:$pg 1; done; key 4 1; see "88-home-$st"; item page:settings 1; find "נוסח" >/dev/null; key 4 1; $A logcat -d | tr -d '\r' | grep "\[siduri\] cut" | sed 's/^.*\[siduri\] //' | sort | uniq -c | head -40 > "$OUT/cut.txt"; echo "  $st: $(wc -l < "$OUT/cut.txt") cut, $($A logcat -d | grep -c 'siduri. audit') pages and windows looked at"; cat "$OUT/cut.txt"; done
-  $A shell setprop log.tag.siduri.audit INFO; usual
+    for pg in settings look theme keys about zmanim calendar tehillim more; do item page:$pg 1; done; key 4 1; see "88-home-$st"; item page:settings 1; find "נוסח" >/dev/null; key 4 1; $A logcat -d | tr -d '\r' | grep "\[hegyon\] cut" | sed 's/^.*\[hegyon\] //' | sort | uniq -c | head -40 > "$OUT/cut.txt"; echo "  $st: $(wc -l < "$OUT/cut.txt") cut, $($A logcat -d | grep -c 'hegyon. audit') pages and windows looked at"; cat "$OUT/cut.txt"; done
+  $A shell setprop log.tag.hegyon.audit INFO; usual
 }
 # ---- the notes on 1.2 ----
-begins() { $A logcat -d | tr -d '\r' | grep -E "\[siduri\] (at|x?[a-z:_]* begins)" | tail -1 | sed 's/^.*\[siduri\]/   /'; }
-nights() { $A logcat -d | tr -d '\r' | grep "\[siduri\] night" | tail -1 | sed 's/^.*\[siduri\]/   /'; }
+begins() { $A logcat -d | tr -d '\r' | grep -E "\[hegyon\] (at|x?[a-z:_]* begins)" | tail -1 | sed 's/^.*\[hegyon\]/   /'; }
+nights() { $A logcat -d | tr -d '\r' | grep "\[hegyon\] night" | tail -1 | sed 's/^.*\[hegyon\]/   /'; }
 backlight() { $A shell dumpsys power | tr -d '\r' | grep -m1 -i "mScreenBrightnessOverrideFromWindowManager\|screenBrightness=" | sed 's/^ */    /'; }
-alarm() { $A shell dumpsys alarm | tr -d '\r' | grep -A3 "com.siduri.app" | grep -m1 -o "when=[^ ]*"; }
+alarm() { $A shell dumpsys alarm | tr -d '\r' | grep -A3 "il.hegyonlibi" | grep -m1 -o "when=[^ ]*"; }
 notes3() {
   real
   step "a page is turned by whole lines: down to the end and up again, in fonts, sizes and spacings"
   for v in "font=david fontSize=22 lineSpacing=10" "font=david fontSize=34 lineSpacing=15" "font=rashi fontSize=16 lineSpacing=7" "font=ezra fontSize=27 lineSpacing=5" "font=frank fontSize=22 lineSpacing=20 hideBar=false" "font=david fontSize=24 lineSpacing=12 fullScreen=true" "font=keter fontSize=22 justify=true showKeys=false"; do
     setp nusach=sfard teamim=usual $v; key 10 5; $A logcat -c; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do key 15 1; done; for i in 1 2 3 4 5 6 7 8 9 10; do key 9 1; done
     $A logcat -d | tr -d '\r' > "$OUT/pages.txt"; echo "  $v:"; python3 tools/device/look.py pages "$OUT/pages.txt"; done
-  step "the same, quickly: five presses one after the other"; setp nusach=sfard; key 10 5; $A logcat -c; $A shell "input keyevent 15; input keyevent 15; input keyevent 15; input keyevent 15; input keyevent 15"; sleep 2; $A logcat -d | tr -d '\r' | grep "\[siduri\] \(page\|seen\)" | sed 's/^.*\[siduri\]/   /'
-  step "the arrows turn a page, 2 and 8 go a few lines"; setp nusach=sfard arrowsPage=true; key 10 5; soft; $A logcat -c; key 20 1; key 15 1; $A logcat -d | tr -d '\r' | grep "\[siduri\] \(page\|seen\|rolled\)" | sed 's/^.*\[siduri\]/   /'
-  step "a held page key comes to rest on a line"; kbd; $A logcat -c; hold 108 2; sleep 1; $A logcat -d | tr -d '\r' | grep "\[siduri\] \(page\|seen\|rolled\)" | sed 's/^.*\[siduri\]/   /'; see 91-held
+  step "the same, quickly: five presses one after the other"; setp nusach=sfard; key 10 5; $A logcat -c; $A shell "input keyevent 15; input keyevent 15; input keyevent 15; input keyevent 15; input keyevent 15"; sleep 2; $A logcat -d | tr -d '\r' | grep "\[hegyon\] \(page\|seen\)" | sed 's/^.*\[hegyon\]/   /'
+  step "the arrows turn a page, 2 and 8 go a few lines"; setp nusach=sfard arrowsPage=true; key 10 5; soft; $A logcat -c; key 20 1; key 15 1; $A logcat -d | tr -d '\r' | grep "\[hegyon\] \(page\|seen\|rolled\)" | sed 's/^.*\[hegyon\]/   /'
+  step "a held page key comes to rest on a line"; kbd; $A logcat -c; hold 108 2; sleep 1; $A logcat -d | tr -d '\r' | grep "\[hegyon\] \(page\|seen\|rolled\)" | sed 's/^.*\[hegyon\]/   /'; see 91-held
   step "the spaces between the blessings"
   for n in sfard edot_mizrach; do setp nusach=$n teamim=usual withMinyan=false; key 9 5; for i in $(seq 1 9); do texts > "$OUT/t.txt"; grep -q "שפתי תפתח" "$OUT/t.txt" && break; key 11 1; done; see "92-amidah-$n-1"; for i in 2 3 4 5; do key 15 1; see "92-amidah-$n-$i"; done; done
   step "night mode: always, in the settings, a window, and a prayer; 7 and 9"; setp style=clean mode=light night=on; nights; backlight; see 93-home; item page:settings 3; key 20 1; key 20 1; key 20 1; see 93-settings; key 23 2; texts; see 93-window; key 4 1; key 4 1
   key 10 4; see 93-prayer; for k in 14 14 14 14 16; do key $k 1; nights; done; value nightLight; see 93-dark; key 10 1; $A logcat -d | grep -c "FATAL"; key 4 1
   echo "  only in the prayer before sleep:"; setp style=clean mode=light night=shema; nights; item x:kriat_shema_al_hamita 4; nights; see 94-shema; key 16 1; nights; key 4 2; nights; backlight
   echo "  strong, in a dark theme:"; setp style=night mode=dark night=on nightFilter=strong; key 10 4; nights; see 94-strong
-  echo "  off: 7 does nothing, 9 is the end as before"; setp nusach=sfard; key 10 4; key 14 1; begins; key 16 2; $A logcat -d | grep -c "\[siduri\] night true"; texts | head -4; key 8 1; texts | head -4; key 10 2; texts | head -4
-  step "the whole screen, on a phone with keys only and then with touch"; $A shell setprop log.tag.siduri.keys DEBUG; setp nusach=sfard fullScreen=true; key 10 4; see 95-keys; key 15 1; see 95-keys-2; key 12 2; see 95-keys-window; key 4 1; key 4 2; see 95-keys-home; $A shell setprop log.tag.siduri.keys INFO; setp nusach=sfard fullScreen=true; key 10 4; see 95-full; key 15 1; key 12 2; see 95-full-window; key 4 1; see 95-full-after; key 4 2; see 95-home
+  echo "  off: 7 does nothing, 9 is the end as before"; setp nusach=sfard; key 10 4; key 14 1; begins; key 16 2; $A logcat -d | grep -c "\[hegyon\] night true"; texts | head -4; key 8 1; texts | head -4; key 10 2; texts | head -4
+  step "the whole screen, on a phone with keys only and then with touch"; $A shell setprop log.tag.hegyon.keys DEBUG; setp nusach=sfard fullScreen=true; key 10 4; see 95-keys; key 15 1; see 95-keys-2; key 12 2; see 95-keys-window; key 4 1; key 4 2; see 95-keys-home; $A shell setprop log.tag.hegyon.keys INFO; setp nusach=sfard fullScreen=true; key 10 4; see 95-full; key 15 1; key 12 2; see 95-full-window; key 4 1; see 95-full-after; key 4 2; see 95-home
   step "a prayer opens at a section: ברכת המזון without the זימון"; setp nusach=sfard; key 12 4; begins; key 4 1; item page:start 3; texts; tapby "ברכת המזון"; texts | head -9; key 10 3; texts | grep -A1 "ברכת המזון"; $A shell cat $PREFS | tr -d '\r' | grep -o 'name="start:[^/]*'
-  key 4 2; key 12 4; begins; key 8 2; texts | head -3; key 4 1; echo "  the assistant asks for a section of it:"; $A shell am start -a il.ozerishi.action.OPEN_ITEM --es id "'prayer=x:birkat_hamazon&section=הרחמן'" -n com.siduri.app/.MainActivity >/dev/null; sleep 4; begins
+  key 4 2; key 12 4; begins; key 8 2; texts | head -3; key 4 1; echo "  the assistant asks for a section of it:"; $A shell am start -a il.ozerishi.action.OPEN_ITEM --es id "'prayer=x:birkat_hamazon&section=הרחמן'" -n il.hegyonlibi/.MainActivity >/dev/null; sleep 4; begins
   echo "  with 'go on where I stopped':"; RESUME=resume=true; setp nusach=sfard "start:x:birkat_hamazon=ברכת הזן|0"; key 12 4; begins; key 11 1; key 11 1; begins; key 4 2; key 12 4; begins; key 4 1; unset RESUME
   step "a reminder only on Friday (from Wednesday 23 December 2026, 07:00)"; NOW=$($A shell date +%Y%m%d.%H%M%S | tr -d '\r'); $A shell date -s 20261223.050000 >/dev/null
-  setp nusach=sfard "reminders=SOF_SHMA_GRA:15"; $A shell am broadcast -a android.intent.action.TIME_SET -n com.siduri.app/.ReminderReceiver >/dev/null 2>&1; sleep 3; echo "  every day: $(alarm)"
+  setp nusach=sfard "reminders=SOF_SHMA_GRA:15"; $A shell am broadcast -a android.intent.action.TIME_SET -n il.hegyonlibi/.ReminderReceiver >/dev/null 2>&1; sleep 3; echo "  every day: $(alarm)"
   item page:zmanim 3; tapby "סוף זמן ק״ש גר״א"; texts | tail -8; see 96-remind; tapby "באילו ימים: כל יום"; texts; see 96-days; for d in "יום ראשון" "יום שני" "יום שלישי" "יום רביעי" "יום חמישי" "שבת"; do tapby "☑ $d" >/dev/null; done; see 96-days-2; tapby "שמירה"; value reminderDays; texts | grep -A1 "ק״ש גר״א"; echo "  on Friday: $(alarm)"
   $A shell date -s "$NOW" >/dev/null
-  step "words that have no room, in the new rows"; $A shell setprop log.tag.siduri.audit DEBUG; $A logcat -c; setp style=clean mode=light night=dark reminders=SOF_SHMA_GRA:15 reminderDays=SOF_SHMA_GRA:6 alert=true omerReminder=true; for pg in settings start zmanim about; do item page:$pg 2; done; $A logcat -d | tr -d '\r' | grep "\[siduri\] \(cut\|audit\)" | sed 's/^.*\[siduri\]/   /'; $A shell setprop log.tag.siduri.audit INFO
+  step "words that have no room, in the new rows"; $A shell setprop log.tag.hegyon.audit DEBUG; $A logcat -c; setp style=clean mode=light night=dark reminders=SOF_SHMA_GRA:15 reminderDays=SOF_SHMA_GRA:6 alert=true omerReminder=true; for pg in settings start zmanim about; do item page:$pg 2; done; $A logcat -d | tr -d '\r' | grep "\[hegyon\] \(cut\|audit\)" | sed 's/^.*\[hegyon\]/   /'; $A shell setprop log.tag.hegyon.audit INFO
   item page:settings 3; see 97-settings; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do $A shell input keyevent 20; done; sleep 1; see 97-settings-2
-  step "how long a prayer takes to open"; for s in 8 9 10; do setp nusach=sfard; key $s 5; $A logcat -d | tr -d '\r' | grep "\[siduri\] opened" | tail -1 | sed 's/^.*\[siduri\]/   /'; done
+  step "how long a prayer takes to open"; for s in 8 9 10; do setp nusach=sfard; key $s 5; $A logcat -d | tr -d '\r' | grep "\[hegyon\] opened" | tail -1 | sed 's/^.*\[hegyon\]/   /'; done
   usual
 }
 crashes() { echo "== crashes: $($A logcat -d | grep -c 'FATAL EXCEPTION')"; $A logcat -d -v time | grep -A20 "FATAL EXCEPTION" | head -80; }
@@ -132,29 +132,29 @@ soft() { $A shell uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; $A she
 if [ -f old.apk ]; then
   echo "== over the build before: its settings stay"
   $A root >/dev/null 2>&1; sleep 3; $A wait-for-device
-  $A install -r old.apk; ver; $A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 8
+  $A install -r old.apk; ver; $A shell am start -n il.hegyonlibi/.MainActivity >/dev/null; sleep 8
   echo "-- the build before: ערבית from the start, five times; then left at קריאת שמע and opened again; a heading"
-  RESUME=""; for i in 1 2 3 4 5; do setp; key 10 4; texts | head -3; $A shell am force-stop com.siduri.app; done
+  RESUME=""; for i in 1 2 3 4 5; do setp; key 10 4; texts | head -3; $A shell am force-stop il.hegyonlibi; done
   setp; key 10 4; key 13 2; key 4 2; key 10 4; texts | head -3; at 3; unset RESUME
   setp style=clean mode=light; key 82 2; key 23 3; key 23 3; look 00-heading-old word "עמידה"
   echo "-- the build before: a held key"; real; scrolls; usual
-  P=/data/data/com.siduri.app/shared_prefs/settings.xml
+  P=/data/data/il.hegyonlibi/shared_prefs/settings.xml
   echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"nusach\">edot_mizrach</string><string name=\"style\">night</string><int name=\"fontSize\" value=\"27\" /></map>" > "$OUT/old.xml"
-  $A shell am force-stop com.siduri.app; $A push "$OUT/old.xml" $P >/dev/null 2>&1; $A shell chmod 666 $P
-  $A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 6; $A shell am force-stop com.siduri.app
-  $A install -r "$APK" || exit 1; ver; $A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 8
+  $A shell am force-stop il.hegyonlibi; $A push "$OUT/old.xml" $P >/dev/null 2>&1; $A shell chmod 666 $P
+  $A shell am start -n il.hegyonlibi/.MainActivity >/dev/null; sleep 6; $A shell am force-stop il.hegyonlibi
+  $A install -r "$APK" | tee "$OUT/over.txt"; grep -q Success "$OUT/over.txt" || echo "  NOT installed over it (another key?)"; ver; $A shell am start -n il.hegyonlibi/.MainActivity >/dev/null; sleep 8
   $A shell cat $P | tr -d '\r' | grep -o 'name="\(nusach\|style\|fontSize\)"[^/]*'; echo "  crashes: $($A logcat -d | grep -c 'FATAL EXCEPTION')"
-  $A uninstall com.siduri.app
+  $A uninstall il.hegyonlibi
 fi
 $A install -r "$APK" || exit 1
 T0=$(date +%s)
 $A root >/dev/null 2>&1; sleep 3; $A wait-for-device
-$A shell am start -n com.siduri.app/.MainActivity >/dev/null; sleep 8; $A shell am force-stop com.siduri.app
+$A shell am start -n il.hegyonlibi/.MainActivity >/dev/null; sleep 8; $A shell am force-stop il.hegyonlibi
 if [ "${SMOKE:-full}" = short ]; then
   notes3; setp; key 8 4; key 15 2; texts | head -5; key 4 2; crashes; $A logcat -d -v time > "$OUT/logcat.txt"; echo "== elapsed $(( $(date +%s) - T0 ))s"; exit 0
 fi
 step "the beginning of ערבית: five times as installed, then left at a later section and opened again"
-RESUME=""; for i in 1 2 3 4 5; do setp nusach=sfard; key 10 4; at 1; texts | head -4; $A shell am force-stop com.siduri.app; done
+RESUME=""; for i in 1 2 3 4 5; do setp nusach=sfard; key 10 4; at 1; texts | head -4; $A shell am force-stop il.hegyonlibi; done
 setp; key 10 4; at 1; key 11 2; key 11 2; at 1; key 4 2; key 10 4; at 1
 echo "-- the same with the setting on: where it was left"; RESUME=resume=true; setp; key 10 4; key 11 2; key 11 2; at 1; key 4 2; key 10 4; at 1; unset RESUME
 step "4 goes on, 6 goes back, up to the beginning; the arrows as before"
@@ -164,7 +164,7 @@ key 12 2; texts | head -12; see 80-settings; key 10 2; at 1; key 12 2; key 11 2;
 key 8 4; key 12 2; texts | head -8; key 8 0; key 9 2; at 1; key 12 2; key 8 3; at 1; key 12 2; key 9 0; key 23 2; at 1; key 4 2
 step "zmanim: 4 the next day, 6 the one before; the calendar"
 key 16 3; texts | head -3; key 11 2; texts | head -3; key 13 2; key 13 2; texts | head -3; key 4 2
-$A shell am start -n com.siduri.app/.MainActivity --es item page:calendar >/dev/null; sleep 4; texts | head -2; key 11 2; texts | head -2; key 13 2; key 13 2; texts | head -2; key 4 2
+$A shell am start -n il.hegyonlibi/.MainActivity --es item page:calendar >/dev/null; sleep 4; texts | head -2; key 11 2; texts | head -2; key 13 2; key 13 2; texts | head -2; key 4 2
 step "a heading: one size larger, bold"; setp style=clean mode=light; key 82 2; key 23 3; key 23 3; look 01-heading-new word "עמידה"
 for f in frank ezra keter heebo rashi; do setp font=$f; key 82 2; key 23 3; key 23 3; look "02-heading-$f" word "עמידה"; done
 step "ברכת המזון starts with its words"; setp; key 12 4; texts | head -6
@@ -189,26 +189,26 @@ if [ -n "$B" ]; then set -- $B; X=$(( ($1+$3)/2 )); Y=$(( $2-60 ))
   $A push "$OUT/drag.txt" /data/local/tmp/drag.txt >/dev/null 2>&1; $A shell monkey -f /data/local/tmp/drag.txt 1 2>&1 | tail -2; sleep 4
   home; look 70-widget-first widget ""; screen
   # if it is not there: a long press alone, which drops it where it is
-  if ! grep -q "com.siduri.app:id/widget_root" "$OUT/u.xml"; then tapby Apps; tapby Widgets; $A shell input swipe $X $Y $((X+6)) $((Y-6)) 2500; sleep 4; screen; home; look 70-widget-second widget ""; screen; fi
+  if ! grep -q "il.hegyonlibi:id/widget_root" "$OUT/u.xml"; then tapby Apps; tapby Widgets; $A shell input swipe $X $Y $((X+6)) $((Y-6)) 2500; sleep 4; screen; home; look 70-widget-second widget ""; screen; fi
 fi
 $A logcat -d -v time | grep -i "AppWidgetHostView\|Error inflating\|RemoteViews" | head -10
 for w in dark clear light theme; do setp widgetLook=$w style=yam mode=light; key 82 1; key 4 2; home 4; echo "  $w:"; look "70-widget-$w" widget ""; done
 echo "  changed in the settings, with the widget there:"; setp widgetLook=dark; key 82 2; key 23 3; find "גוון הווידג'טים"; tapby "בהיר"; sleep 2; home 4; look 71-widget-changed widget ""
-$A shell am force-stop com.siduri.app; $A shell rm -f $PREFS
+$A shell am force-stop il.hegyonlibi; $A shell rm -f $PREFS
 step launch; T0=$(date +%s)
-$A shell am start -n com.siduri.app/.MainActivity
+$A shell am start -n il.hegyonlibi/.MainActivity
 sleep 12; echo "alive: $(alive)"; mem; shot 1-home; screen
-$A logcat -d -v time | grep -E "Displayed com.siduri" | tail -3
+$A logcat -d -v time | grep -E "Displayed il.hegyonlibi" | tail -3
 step "home keys ▼▼▼▲"; key 20; key 20; key 20; key 19; shot 2-keys; screen
 step "key 3: maariv"; key 10 4; shot 3-maariv; screen
 step "reader: ▼ ▼ 8 4 4 6"; key 20; key 20; key 15; key 11; key 11; key 13 2; shot 4-scroll; screen
 step "reader: # # (bigger), 5 (sections list)"; key 18; key 18 2; key 12 2; shot 5-sections; screen
 step "back (closes the list), back (leaves the prayer)"; key 4 2; key 4 2; shot 6-home; screen
 step "assistant: section=עלינו לשבח"
-$A shell am start -a il.ozerishi.action.OPEN_ITEM --es id "'section=עלינו לשבח'" --es source test -n com.siduri.app/.MainActivity
+$A shell am start -a il.ozerishi.action.OPEN_ITEM --es id "'section=עלינו לשבח'" --es source test -n il.hegyonlibi/.MainActivity
 sleep 8; echo "alive: $(alive)"; shot 7-aleinu; screen
 key 4 3; echo "after back: $(alive)"
-$A shell am start -n com.siduri.app/.MainActivity; sleep 4
+$A shell am start -n il.hegyonlibi/.MainActivity; sleep 4
 step "key 4: tehillim, OK: daily"; key 11 2; screen; key 23 4; shot 8-tehillim; screen; key 4 2; key 4 2
 step "key 9: zmanim"; key 16 3; shot 9-zmanim; screen; key 4 2
 step "menu: settings"; key 82 2; screen; key 23 3; shot 10-settings; screen
@@ -216,27 +216,27 @@ step "settings: the page of the look (first row), and the menu key on its first 
 step "key 1: shacharit"; key 8 4; shot 12-shacharit; screen; key 4 2
 step "key 0: the prayer of now"; key 7 4; shot 13-now; screen; key 4 2
 # the last lines the app wrote about the automatic scrolling and the alert
-said() { $A logcat -d -v time | tr -d '\r' | grep -E "\[siduri\] (auto|alert)" | tail -"${1:-4}" | sed 's/^/  /'; }
+said() { $A logcat -d -v time | tr -d '\r' | grep -E "\[hegyon\] (auto|alert)" | tail -"${1:-4}" | sed 's/^/  /'; }
 step "auto scroll: 0 in shacharit, the menu over it, back, then home and return"
 key 8 4; key 7 4; shot 15-auto; key 82 3; said 1; shot 16-auto-menu; key 4 3; said 1; shot 17-auto-goes-on
-key 3 4; said 1; $A shell am start -n com.siduri.app/.MainActivity; sleep 3; shot 18-auto-after-home; key 4 2
+key 3 4; said 1; $A shell am start -n il.hegyonlibi/.MainActivity; sleep 3; shot 18-auto-after-home; key 4 2
 step "te'amim and passages: the sections of shacharit up to פסוקי דזמרה, then תיקון חצות"
 key 8 3; for i in $(seq 1 14); do key 11; done; shot 19-psukei; screen; key 15 2; shot 20-hodu; key 15 2; shot 21-psalms; key 4 2
-$A shell am start -a il.ozerishi.action.OPEN_ITEM --es id "'section=תיקון חצות'" --es source test -n com.siduri.app/.MainActivity
+$A shell am start -a il.ozerishi.action.OPEN_ITEM --es id "'section=תיקון חצות'" --es source test -n il.hegyonlibi/.MainActivity
 sleep 5; key 11 2; key 15 2; shot 22-tikkun; screen; key 4 3
 step "שמירת ערנות: on, after one minute, with te'amim in every verse; auto scroll at speed 1 runs all the while"
-$A shell am force-stop com.siduri.app
+$A shell am force-stop il.hegyonlibi
 $A root >/dev/null 2>&1; sleep 4; $A wait-for-device
 $A shell cat $PREFS | tr -d '\r' | sed -e '/"alert\|"teamim"\|"scrollSpeed"\|"nusach"/d' -e 's#</map>#<boolean name="alert" value="true" /><int name="alertMinutes" value="1" /><int name="alertSeconds" value="4" /><string name="teamim">all</string><string name="nusach">ashkenaz</string><int name="scrollSpeed" value="1" /></map>#' > "$OUT/settings.xml"
 grep -c alertMinutes "$OUT/settings.xml"
 $A push "$OUT/settings.xml" $PREFS >/dev/null 2>&1; $A shell chmod 666 $PREFS
-$A shell am start -n com.siduri.app/.MainActivity; sleep 6
+$A shell am start -n il.hegyonlibi/.MainActivity; sleep 6
 key 8 4; for i in $(seq 1 12); do key 11; done; shot 23-psukei-all; key 15 2; shot 24-psukei-all-2; key 15 2; shot 25-psukei-all-3
 key 7 1; echo "  auto on, no key for 75 s"; sleep 75; said 6; shot 26-alert; key 7 2; key 4 2
 step "fixes list 2"
 $A shell dumpsys window | tr -d '\r' | grep -m1 -o "mCurConfiguration=.*"; date; $A shell date
 echo '[{"id":"a1","title":"AAA","text":"one"},{"id":"b2","title":"BBB","text":"two"},{"id":"c3","title":"CCC","text":"three"}]' > "$OUT/mine.json"
-$A push "$OUT/mine.json" /data/data/com.siduri.app/files/mine.json >/dev/null 2>&1; $A shell chmod 666 /data/data/com.siduri.app/files/mine.json
+$A push "$OUT/mine.json" /data/data/il.hegyonlibi/files/mine.json >/dev/null 2>&1; $A shell chmod 666 /data/data/il.hegyonlibi/files/mine.json
 setp omerReminder=true style=night
 echo "-- 8: the card"; shot 30-home; texts | head -6
 echo "-- 3: tehillim"; key 11 2; texts
@@ -249,7 +249,7 @@ echo "-- 14 again: a phone set to the sections only"; setp prayerMenu=sections; 
 echo "-- 7: the settings: manage them, and put CCC first"; setp omerReminder=true; key 82 2; key 23 3; find "ניהול התפילות שלי"; texts; tapby "3. CCC"; texts; tapby "שינוי המקום ברשימה"; texts; tapby "ראשונה ברשימה"; texts | head -6; key 4 2
 echo "-- 10, 11: the hour of the Omer reminder"; setp omerReminder=true; key 82 2; key 23 3; find "מתי"; texts; tapby "הזנת שעה חופשית"; look 34-hour button "אישור"; key 4 2; key 4 2
 step "fixes round 3"
-barlog() { $A logcat -d -v time | tr -d '\r' | grep "\[siduri\] top bar" | tail -"$1" | sed 's/^/  /'; }
+barlog() { $A logcat -d -v time | tr -d '\r' | grep "\[hegyon\] top bar" | tail -"$1" | sed 's/^/  /'; }
 echo "-- the captions at the bottom: home, zmanim, a prayer, the settings; then a phone with the menu key on the right"
 setp; soft; key 16 3; soft; key 4 2; key 10 4; soft; key 4 2; key 82 2; key 23 3; soft
 setp menuKeyLeft=false; soft; key 10 4; soft
@@ -261,14 +261,14 @@ echo "-- the top bar: down hides it, up brings it back; then with the setting of
 setp; key 9 4; barlog 1; key 15 2; barlog 1; look 62-bar colors ""; key 9 2; barlog 2; key 20 2; barlog 1; key 82 2; key 4 2; key 4 2
 setp hideBar=false; key 9 4; key 15 2; key 15 2; echo "  lines in the log, as before:"; barlog 1
 echo "-- the names of the sick: typed in the settings (latin letters, that is what the emulator can type)"
-SICK=/data/data/com.siduri.app/shared_prefs/sick.xml
+SICK=/data/data/il.hegyonlibi/shared_prefs/sick.xml
 setp; key 82 2; key 23 3; find "שמות חולים"; $A shell input text AAAA; sleep 1; tapby "שמירה"; tapby "אישור"; texts | grep -A3 "חולים"; $A shell cat $SICK | tr -d '\r'; echo
 echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"names\">ראובן בן לאה&#10;שמעון בן לאה</string></map>" > "$OUT/sick.xml"
 # goes by sections to the עמידה of mincha, then down page by page until the words are seen
 seek() { local i; for i in $(seq 1 12); do texts > "$OUT/t.txt"; grep -q "מגן אברהם\|אדני שפתי\|עמידה" "$OUT/t.txt" && break; key 11 1; done; echo "  section $i"
   for i in $(seq 1 30); do texts > "$OUT/t.txt"; grep -q "רפאנו" "$OUT/t.txt" && { grep -A3 "רפאנו" "$OUT/t.txt" | head -4; break; }; key 15 1; done
   key 15 1; texts | grep "$1\|חולי" || echo "  not seen: $1"; }
-$A shell am force-stop com.siduri.app; $A push "$OUT/sick.xml" $SICK >/dev/null 2>&1; $A shell chmod 666 $SICK
+$A shell am force-stop il.hegyonlibi; $A push "$OUT/sick.xml" $SICK >/dev/null 2>&1; $A shell chmod 666 $SICK
 setp; key 9 4; seek "ראובן"
 shot 63-sick
 setp sickOn=false; key 9 4; seek "ראובן"
@@ -290,15 +290,15 @@ step "launcher: the list of all apps, down to the app's icon (an old launcher cr
 $A shell am start -a android.intent.action.MAIN -c android.intent.category.HOME; sleep 4
 tapby OK; tapby Apps; tapby OK
 for i in 1 2 3 4; do $A shell input swipe 400 500 60 500 300; sleep 2; done
-shot 14-apps; screen
+see 14-apps; screen
 echo "launcher alive: $($A shell ps | grep -c launcher)"
-$A logcat -d -v time | grep -E -A12 "FATAL EXCEPTION.*|Process: com.android.launcher" | grep -v siduri | head -40
+$A logcat -d -v time | grep -E -A12 "FATAL EXCEPTION.*|Process: com.android.launcher" | grep -v hegyon | head -40
 step "stacks"; stacks
 echo "== elapsed $(( $(date +%s) - T0 ))s"
 echo "== crashes"
 $A logcat -d -v time | grep -E -A40 "FATAL EXCEPTION|AndroidRuntime|ANR in|Fatal signal|lowmemorykiller|am_proc_died|Out of memory|OutOfMemory" | head -400
 echo "== app log"
-$A logcat -d -v time | grep -E "CONSOLE|siduri\]|FATAL|E/AndroidRuntime|Choreographer.*siduri" | tail -120
+$A logcat -d -v time | grep -E "CONSOLE|hegyon\]|FATAL|E/AndroidRuntime|Choreographer.*hegyon" | tail -120
 echo "== elapsed $(( $(date +%s) - T0 ))s"
 $A logcat -d -v time > "$OUT/logcat.txt"
 exit 0

@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.siduri.app"
+    namespace = "il.hegyonlibi"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.siduri.app"
+        applicationId = "il.hegyonlibi"
         // Android 4.4 (keypad phones such as the Qin 1S+) and up
         minSdk = 19
         targetSdk = 35
@@ -18,25 +18,27 @@ android {
         vectorDrawables.generatedDensities("mdpi", "hdpi", "xhdpi", "xxhdpi")
     }
 
+    // The app's own key is not in the repository: GitHub Actions writes it to a file from a secret (build.yml).
+    // Without it, as on another computer or in a fork, the APK is signed with that machine's debug key: it can be
+    // tried, but it does not install over the real app.
+    val ownKey = System.getenv("SIGNING_KEYSTORE_FILE")?.let { File(it) }?.takeIf { it.isFile }
+    if (ownKey == null) logger.warn("No signing key: this APK gets a debug key. It is for trying only, and does not install over the real app.")
     signingConfigs {
-        // A fixed debug key in the repo so every CI build installs over the previous one.
-        getByName("debug") {
-            storeFile = rootProject.file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        if (ownKey != null) create("own") {
+            storeFile = ownKey
+            storeType = "pkcs12"
+            storePassword = System.getenv("SIGNING_PASSWORD")
+            keyAlias = "hegyonlibi"
+            keyPassword = System.getenv("SIGNING_PASSWORD")
         }
     }
 
     buildTypes {
-        debug {
-            signingConfig = signingConfigs.getByName("debug")
-        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("own") ?: signingConfigs.getByName("debug")
         }
     }
 
