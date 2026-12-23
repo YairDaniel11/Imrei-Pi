@@ -7,7 +7,10 @@ import com.siduri.app.data.Prefs
 
 /** What the phone has: a touch screen, a keypad, or both. */
 object Device {
-    fun touch(ctx: Context): Boolean = ctx.resources.configuration.touchscreen != Configuration.TOUCHSCREEN_NOTOUCH &&
+    /** For the emulator test only (adb shell setprop log.tag.siduri.keys DEBUG): a phone with keys and no touch. */
+    private val keysOnly by lazy { android.util.Log.isLoggable("siduri.keys", android.util.Log.DEBUG) }
+
+    fun touch(ctx: Context): Boolean = !keysOnly && ctx.resources.configuration.touchscreen != Configuration.TOUCHSCREEN_NOTOUCH &&
         ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
 
     fun keypad(ctx: Context): Boolean = ctx.resources.configuration.let {

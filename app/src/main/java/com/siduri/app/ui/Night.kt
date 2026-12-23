@@ -1,9 +1,9 @@
 package com.siduri.app.ui
 
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.PorterDuff
+import android.graphics.LightingColorFilter
+import android.graphics.Paint
 import android.widget.FrameLayout
 
 /**
@@ -48,10 +48,16 @@ object Night {
     fun under(c: Int): Int = Color.rgb(Color.red(c) * Color.red(tint) / 255, Color.green(c) * Color.green(tint) / 255, Color.blue(c) * Color.blue(tint) / 255)
 }
 
-/** What lies in it is seen through the filter of [Night]. */
+/**
+ * What lies in it is seen through the filter of [Night]. It is drawn as one picture, and the
+ * filter is put on that. (A color multiplied over the page does the opposite on Android 4.4:
+ * the letters light up.)
+ */
 class NightFrame(ctx: Context) : FrameLayout(ctx) {
-    override fun dispatchDraw(c: Canvas) {
-        super.dispatchDraw(c)
-        if (Night.tint != Color.WHITE) c.drawColor(Night.tint, PorterDuff.Mode.MULTIPLY)
+    init { filter() }
+
+    fun filter() {
+        if (Night.tint == Color.WHITE) setLayerType(LAYER_TYPE_NONE, null)
+        else setLayerType(LAYER_TYPE_HARDWARE, Paint().apply { colorFilter = LightingColorFilter(Night.tint, 0) })
     }
 }

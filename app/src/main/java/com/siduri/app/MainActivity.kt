@@ -35,7 +35,7 @@ class MainActivity : Activity() {
     lateinit var prefs: Prefs; private set
     lateinit var ui: Ui; private set
     var theme: Theme = Themes.CLEAN_LIGHT; private set
-    private lateinit var root: FrameLayout
+    private lateinit var root: NightFrame
     private val stack = ArrayList<Page>()
     private val views = HashMap<Page, View>()
     private val focusOf = HashMap<Page, Any?>()
@@ -100,12 +100,13 @@ class MainActivity : Activity() {
         val changed = !::ui.isInitialized || t != theme || ui.showKeys != prefs.showKeys || ui.menuLeft != prefs.menuKeyLeft
         theme = t
         if (changed) ui = Ui(this, t, prefs.showKeys, prefs.menuKeyLeft)
-        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(t.bg))
         bars()
         return changed
     }
 
+    /** What is around the pages: behind them, and the bars of the phone. */
     private fun bars() {
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Night.under(theme.bg)))
         if (Build.VERSION.SDK_INT < 21) return
         window.statusBarColor = Night.under(theme.surface)
         window.navigationBarColor = Night.under(theme.bg)
@@ -139,7 +140,7 @@ class MainActivity : Activity() {
         val changed = Night.set(nightOn, prefs.nightFilter, prefs.nightLight)
         val light = if (nightOn) Night.light(prefs.nightLight) else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         if (window.attributes.screenBrightness != light) window.attributes = window.attributes.apply { screenBrightness = light }
-        if (changed) { root.invalidate(); bars() }
+        if (changed) { root.filter(); bars() }
         if (changed) android.util.Log.i("siduri", "[siduri] night $nightOn, light $light, tint ${Integer.toHexString(Night.tint)}")
     }
 

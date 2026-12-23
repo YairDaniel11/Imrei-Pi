@@ -107,7 +107,7 @@ object Passages {
         var on = false
         for (k in b.indices) {
             if (b[k].type == Item.HEADER) continue
-            if (b[k].letters < 80 && b[k].lines.any { key(it).contains(BEGINS) }) {
+            if (b[k].letters in 20..80 && b[k].lines.any { key(it).contains(BEGINS) }) {
                 on = true
                 if (k > 0 && said(b[k].type) && said(b[k - 1].type)) out[k] = apart
                 continue
@@ -146,7 +146,18 @@ object Passages {
     }
 
     /** The letters alone: a maqaf is a space in one source and nothing in another. */
-    private fun key(s: String) = Text.plain(s).replace(" ", "")
+    private fun key(s: String): String {
+        val b = StringBuilder(s.length)
+        var tag = false
+        // (no regular expressions here: a phone of 2014 does this for thousands of lines)
+        for (c in s) when {
+            tag -> tag = c != '>'
+            c in 'א'..'ת' -> b.append(c)
+            c == '<' -> tag = true
+            c.isLetterOrDigit() -> b.append(c)
+        }
+        return b.toString()
+    }
 
     private fun title(b: Block) = b.letters in 1..24 && b.lines.size == 1 && b.last.startsWith("<b>") && b.last.indexOf("</b>") == b.last.length - 4 && !ends(b.last)
 

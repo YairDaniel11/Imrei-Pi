@@ -319,7 +319,7 @@ class ReaderPage(act: MainActivity, val id: String, private val section: String?
             val te = accents[i] ?: Teamim.has(text).also { h -> accents[i] = h }
             PrayerText.style(tv, ui, p, it.type, te, size)
             // a space before another passage, so that two of them do not read as one
-            val gap = if (it.gap == Item.PARAGRAPH) 0.6f else 0f
+            val gap = if (it.gap == Item.PARAGRAPH) 0.3f else 0f
             if (gap > 0f) {
                 val px = (gap * tv.textSize).toInt()
                 val (l, t, r, b) = intArrayOf(tv.paddingLeft, tv.paddingTop, tv.paddingRight, tv.paddingBottom)
