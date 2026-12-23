@@ -1,5 +1,6 @@
 package il.hegyonlibi.ui
 
+import android.annotation.TargetApi
 import android.content.Context
 import android.media.AudioAttributes
 import android.os.Build
@@ -41,6 +42,7 @@ class Buzzer(private val context: Context) {
         runCatching { motor?.cancel() }
     }
 
+    @TargetApi(26)
     private fun wave() = VibrationEffect.createWaveform(RHYTHM, FROM_THE_START)
 
     private companion object {

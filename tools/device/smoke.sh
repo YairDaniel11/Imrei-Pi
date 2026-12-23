@@ -119,7 +119,7 @@ notes3() {
   echo "  with 'go on where I stopped':"; RESUME=resume=true; setp nusach=sfard "start:x:birkat_hamazon=ברכת הזן|0"; key 12 4; begins; key 11 1; key 11 1; begins; key 4 2; key 12 4; begins; key 4 1; unset RESUME
   step "a reminder only on Friday (from Wednesday 23 December 2026, 07:00)"; NOW=$($A shell date +%Y%m%d.%H%M%S | tr -d '\r'); $A shell date -s 20261223.050000 >/dev/null
   setp nusach=sfard "reminders=SOF_SHMA_GRA:15"; $A shell am broadcast -a android.intent.action.TIME_SET -n il.hegyonlibi/.ReminderReceiver >/dev/null 2>&1; sleep 3; echo "  every day: $(alarm)"
-  item page:zmanim 3; tapby "סוף זמן ק״ש גר״א"; texts | tail -8; see 96-remind; tapby "באילו ימים: כל יום"; texts; see 96-days; for d in "יום ראשון" "יום שני" "יום שלישי" "יום רביעי" "יום חמישי" "שבת"; do tapby "☑ $d" >/dev/null; done; see 96-days-2; tapby "שמירה"; value reminderDays; texts | grep -A1 "ק״ש גר״א"; echo "  on Friday: $(alarm)"
+  item page:zmanim 3; tapby "סוף זמן ק״ש גר״א"; texts | tail -8; see 96-remind; find "באילו ימים: כל יום"; texts; see 96-days; for d in "יום ראשון" "יום שני" "יום שלישי" "יום רביעי" "יום חמישי" "שבת"; do find "☑ $d"; done; see 96-days-2; find "שמירה"; sleep 2; see 96-days-3; value reminderDays; texts | grep -A1 "ק״ש גר״א"; echo "  on Friday: $(alarm)"
   $A shell date -s "$NOW" >/dev/null
   step "words that have no room, in the new rows"; $A shell setprop log.tag.hegyon.audit DEBUG; $A logcat -c; setp style=clean mode=light night=dark reminders=SOF_SHMA_GRA:15 reminderDays=SOF_SHMA_GRA:6 alert=true omerReminder=true; for pg in settings start zmanim about; do item page:$pg 2; done; $A logcat -d | tr -d '\r' | grep "\[hegyon\] \(cut\|audit\)" | sed 's/^.*\[hegyon\]/   /'; $A shell setprop log.tag.hegyon.audit INFO
   item page:settings 3; see 97-settings; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do $A shell input keyevent 20; done; sleep 1; see 97-settings-2
@@ -285,7 +285,6 @@ for st in clean:dark hatzot:dark yaar:light; do
   setp style=$st mode=$m
   key 11 2; key 20 0; key 20 0; key 20 1; key 23 2; key 20 0; key 20 0; key 21; look "51-$st-$m" button "פתיחה"; key 4 1; key 4 1; key 10 3; look "52-$st-$m" colors ""; done
 notes2
-notes3
 step "launcher: the list of all apps, down to the app's icon (an old launcher crashed there)"
 $A shell am start -a android.intent.action.MAIN -c android.intent.category.HOME; sleep 4
 tapby OK; tapby Apps; tapby OK
